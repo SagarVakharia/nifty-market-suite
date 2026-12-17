@@ -14,6 +14,11 @@ export async function GET(req: NextRequest) {
   }
 
   const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
-  const payload = await getLivePortfolio(forceRefresh);
-  return NextResponse.json(payload);
+  try {
+    const payload = await getLivePortfolio(forceRefresh);
+    return NextResponse.json(payload);
+  } catch (err) {
+    console.error("[Portfolio API Error]", err);
+    return NextResponse.json({ error: "Unable to load portfolio data." }, { status: 500 });
+  }
 }

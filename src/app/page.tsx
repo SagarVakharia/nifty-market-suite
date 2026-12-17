@@ -159,19 +159,19 @@ export default function PortfolioPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Live Status & Manual Refresh Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0b1220] border border-slate-800/90 rounded-xl px-3.5 py-2">
-        <div className="flex items-center gap-2.5 flex-wrap text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-[#0b1220] border border-slate-800/90 rounded-2xl px-5 py-3.5 shadow-lg shadow-black/20">
+        <div className="flex items-center gap-3 flex-wrap text-xs sm:text-sm">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold border ${
+            className={`inline-flex items-center gap-2 px-3 py-1 rounded-full font-semibold border ${
               dataSource === "live"
                 ? "bg-emerald-950/60 text-emerald-400 border-emerald-500/40"
                 : "bg-amber-950/60 text-amber-300 border-amber-500/40"
             }`}
           >
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
+              className={`w-2 h-2 rounded-full ${
                 dataSource === "live" ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
               }`}
             />
@@ -188,25 +188,25 @@ export default function PortfolioPage() {
           type="button"
           disabled={refreshing}
           onClick={() => loadPortfolio(true)}
-          className="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition"
+          className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition"
         >
           {refreshing ? "Refreshing..." : "Refresh Now"}
         </button>
       </div>
 
       {/* Compact Global Pulse & USD/INR Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {pulseCards.map((c) => {
           const up = c.data.pct1D >= 0;
           return (
-            <div key={c.name} className="bg-[#0b1220] rounded-xl border border-slate-800/90 p-3">
-              <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+            <div key={c.name} className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-4 sm:p-5 space-y-1.5 shadow-md shadow-black/20">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-400">
                 <span>
                   {c.flag} {c.name}
                 </span>
                 <span>{c.data.date}</span>
               </div>
-              <div className="text-base font-bold text-white tabular-nums mt-1">
+              <div className="text-lg font-bold text-white tabular-nums">
                 {c.data.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <div
@@ -221,12 +221,12 @@ export default function PortfolioPage() {
           );
         })}
 
-        <div className="bg-[#0b1220] rounded-xl border border-slate-800/90 p-3">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+        <div className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-4 sm:p-5 space-y-1.5 shadow-md shadow-black/20">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-400">
             <span>💱 USD / INR</span>
             <span className="capitalize">{usdInr.source}</span>
           </div>
-          <div className="text-base font-bold text-white tabular-nums mt-1">₹{usdInr.rate.toFixed(2)}</div>
+          <div className="text-lg font-bold text-white tabular-nums">₹{usdInr.rate.toFixed(2)}</div>
           <div className="text-xs font-semibold text-slate-400 tabular-nums">
             1 INR = ${(1 / usdInr.rate).toFixed(4)}
           </div>
@@ -234,13 +234,13 @@ export default function PortfolioPage() {
 
         <Link
           href="/btst"
-          className="text-left bg-indigo-950/50 hover:bg-indigo-950/80 rounded-xl border border-indigo-500/40 p-3 transition"
+          className="text-left bg-indigo-950/50 hover:bg-indigo-950/80 rounded-2xl border border-indigo-500/40 p-4 sm:p-5 space-y-1.5 transition shadow-md shadow-black/20"
         >
-          <div className="flex items-center justify-between text-[11px] font-semibold text-indigo-300">
+          <div className="flex items-center justify-between text-xs font-semibold text-indigo-300">
             <span>🇮🇳 Nifty 50</span>
             <span>BTST →</span>
           </div>
-          <div className="text-base font-bold text-white tabular-nums mt-1">
+          <div className="text-lg font-bold text-white tabular-nums">
             {pulse.nifty.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </div>
           <div
@@ -254,19 +254,19 @@ export default function PortfolioPage() {
       </section>
 
       {/* What Moved Most + Upcoming Earnings & Events */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-4 lg:col-span-2">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-6 lg:col-span-2 shadow-lg shadow-black/20">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
               What Moved Most
             </h2>
-            <div className="flex items-center gap-1 bg-[#060a14] border border-slate-800 p-0.5 rounded-lg text-xs">
+            <div className="flex items-center gap-1.5 bg-[#060a14] border border-slate-800 p-1 rounded-xl text-xs sm:text-sm">
               <button
                 type="button"
                 onClick={() => setMoverMode("1m")}
-                className={`px-2.5 py-1 rounded-md font-medium transition ${
+                className={`px-3.5 py-1.5 rounded-lg font-semibold transition ${
                   moverMode === "1m"
-                    ? "bg-indigo-600 text-white"
+                    ? "bg-indigo-600 text-white shadow-sm"
                     : "text-slate-400 hover:text-white"
                 }`}
               >
@@ -275,9 +275,9 @@ export default function PortfolioPage() {
               <button
                 type="button"
                 onClick={() => setMoverMode("1d")}
-                className={`px-2.5 py-1 rounded-md font-medium transition ${
+                className={`px-3.5 py-1.5 rounded-lg font-semibold transition ${
                   moverMode === "1d"
-                    ? "bg-indigo-600 text-white"
+                    ? "bg-indigo-600 text-white shadow-sm"
                     : "text-slate-400 hover:text-white"
                 }`}
               >
@@ -286,22 +286,22 @@ export default function PortfolioPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30">
-              <div className="text-xs font-semibold text-emerald-400 uppercase tracking-wide mb-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 sm:p-5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 space-y-3">
+              <div className="text-xs font-semibold text-emerald-400 uppercase tracking-wide">
                 Top {moverMode === "1m" ? "1M" : "1D"} Gainers
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="font-bold text-white text-sm">{movers.topGainer.ticker}</span>
-                    <span className="text-xs text-slate-400 ml-1.5">{fmtPrice(movers.topGainer.price)}</span>
+                    <span className="font-bold text-white text-base">{movers.topGainer.ticker}</span>
+                    <span className="text-xs sm:text-sm text-slate-400 ml-2">{fmtPrice(movers.topGainer.price)}</span>
                   </div>
-                  <span className="text-sm font-bold text-emerald-400 tabular-nums">
+                  <span className="text-base font-bold text-emerald-400 tabular-nums">
                     {fmtPct(getMoverVal(movers.topGainer))}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-xs sm:text-sm">
                   <span className="text-slate-300 font-medium">
                     {movers.runnerGainer.ticker} · {fmtPrice(movers.runnerGainer.price)}
                   </span>
@@ -312,21 +312,21 @@ export default function PortfolioPage() {
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-rose-950/30 border border-rose-500/30">
-              <div className="text-xs font-semibold text-rose-400 uppercase tracking-wide mb-2">
+            <div className="p-4 sm:p-5 rounded-xl bg-rose-950/30 border border-rose-500/30 space-y-3">
+              <div className="text-xs font-semibold text-rose-400 uppercase tracking-wide">
                 Top {moverMode === "1m" ? "1M" : "1D"} Decliners
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="font-bold text-white text-sm">{movers.topLoser.ticker}</span>
-                    <span className="text-xs text-slate-400 ml-1.5">{fmtPrice(movers.topLoser.price)}</span>
+                    <span className="font-bold text-white text-base">{movers.topLoser.ticker}</span>
+                    <span className="text-xs sm:text-sm text-slate-400 ml-2">{fmtPrice(movers.topLoser.price)}</span>
                   </div>
-                  <span className="text-sm font-bold text-rose-400 tabular-nums">
+                  <span className="text-base font-bold text-rose-400 tabular-nums">
                     {fmtPct(getMoverVal(movers.topLoser))}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex items-center justify-between text-xs sm:text-sm">
                   <span className="text-slate-300 font-medium">
                     {movers.runnerLoser.ticker} · {fmtPrice(movers.runnerLoser.price)}
                   </span>
@@ -339,30 +339,30 @@ export default function PortfolioPage() {
           </div>
         </div>
 
-        <div className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+        <div className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-6 shadow-lg shadow-black/20">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-4">
             Upcoming Earnings &amp; Events
           </h2>
-          <div className="space-y-2.5 text-sm">
-            <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/30">
-              <div className="flex items-center justify-between">
+          <div className="space-y-3.5 text-sm">
+            <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/30">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-amber-300">Q3 FY27 Earnings Cycle</span>
                 <span className="text-xs font-medium text-amber-400">Jan–Feb 2027</span>
               </div>
-              <p className="text-xs text-amber-200/80 mt-0.5">
+              <p className="text-xs sm:text-sm text-amber-200/80 mt-1 leading-relaxed">
                 Q2 FY27 results wrapped in Oct–Nov 2026. Next: <span className="font-semibold">NMDC</span> est. Feb 8–9, 2027.
               </p>
             </div>
-            <ul className="space-y-1.5 text-xs text-slate-300">
-              <li className="flex items-center justify-between py-1 border-b border-slate-800/80">
+            <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
+              <li className="flex items-center justify-between py-1.5 border-b border-slate-800/80">
                 <span><strong className="text-white">HINDZINC</strong> · CDSL e-Voting</span>
                 <span className="font-medium text-slate-400">Closes Dec 3, 2026</span>
               </li>
-              <li className="flex items-center justify-between py-1 border-b border-slate-800/80">
+              <li className="flex items-center justify-between py-1.5 border-b border-slate-800/80">
                 <span><strong className="text-white">BAJAJHIND</strong> · EGM</span>
                 <span className="font-medium text-slate-400">Dec 14, 2026</span>
               </li>
-              <li className="flex items-center justify-between py-1">
+              <li className="flex items-center justify-between py-1.5">
                 <span><strong className="text-white">IRBINVIT</strong> · Postal Ballot e-Voting</span>
                 <span className="font-medium text-slate-400">Nov 29–Dec 28</span>
               </li>
@@ -372,27 +372,29 @@ export default function PortfolioPage() {
       </section>
 
       {/* Portfolio Holdings Filter & Grid */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl font-bold text-white">Portfolio Holdings ({stocks.length} Stocks)</h2>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-950/70 text-indigo-300 border border-indigo-500/30">
+      <section className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h2 className="text-2xl font-bold tracking-tight text-white">
+              Portfolio Holdings ({stocks.length} Stocks)
+            </h2>
+            <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-indigo-950/70 text-indigo-300 border border-indigo-500/30">
               1M Series · Through {dates.at(-1) ?? "Latest"}
             </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <input
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Filter ticker or company..."
-              className="px-3 py-1.5 text-sm bg-[#0b1220] border border-slate-700/80 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full sm:w-56"
+              className="px-4 py-2 text-sm bg-[#0b1220] border border-slate-700/80 rounded-xl text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full sm:w-64"
             />
             <select
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as SortKey)}
-              className="px-3 py-1.5 text-sm bg-[#0b1220] border border-slate-700/80 rounded-lg text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="px-4 py-2 text-sm bg-[#0b1220] border border-slate-700/80 rounded-xl text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="m1_desc">Sort: 1M % (High → Low)</option>
               <option value="m1_asc">Sort: 1M % (Low → High)</option>
@@ -404,7 +406,7 @@ export default function PortfolioPage() {
         </div>
 
         {/* Sector Filter Pills */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {sectors.map((sec) => {
             const active = sec === activeSector;
             return (
@@ -412,9 +414,9 @@ export default function PortfolioPage() {
                 key={sec}
                 type="button"
                 onClick={() => setActiveSector(sec)}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition ${
+                className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${
                   active
-                    ? "bg-indigo-600 text-white"
+                    ? "bg-indigo-600 text-white shadow-sm"
                     : "bg-[#0b1220] border border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white"
                 }`}
               >
@@ -425,11 +427,11 @@ export default function PortfolioPage() {
         </div>
 
         {filteredStocks.length === 0 ? (
-          <div className="text-center py-12 bg-[#0b1220] rounded-2xl border border-slate-800 text-slate-400 text-sm">
+          <div className="text-center py-14 bg-[#0b1220] rounded-2xl border border-slate-800 text-slate-400 text-sm">
             No matching stocks found. Try clearing your search or selecting &ldquo;All&rdquo; sectors.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
             {filteredStocks.map((s) => {
               const up1M = s.pct1M >= 0;
               const up1D = s.pct1D >= 0;
@@ -443,24 +445,24 @@ export default function PortfolioPage() {
               return (
                 <article
                   key={s.ticker}
-                  className="bg-[#0b1220] rounded-2xl border border-slate-800/90 hover:border-slate-700 p-4 flex flex-col justify-between transition shadow-lg shadow-black/20"
+                  className="bg-[#0b1220] rounded-2xl border border-slate-800/90 hover:border-slate-700 p-5 sm:p-6 flex flex-col justify-between transition shadow-lg shadow-black/25"
                 >
                   <div>
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-base font-bold text-white">{s.ticker}</h3>
-                          <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                        <div className="flex items-center gap-2.5">
+                          <h3 className="text-lg font-bold tracking-tight text-white">{s.ticker}</h3>
+                          <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
                             {s.exchange}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-400 mt-0.5">{s.name}</p>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-1">{s.name}</p>
                       </div>
 
                       <div className="text-right">
-                        <div className="text-lg font-bold text-white tabular-nums">{fmtPrice(s.price)}</div>
+                        <div className="text-xl font-bold text-white tabular-nums">{fmtPrice(s.price)}</div>
                         <div
-                          className={`text-xs font-medium tabular-nums ${
+                          className={`text-xs sm:text-sm font-medium tabular-nums mt-0.5 ${
                             up1D ? "text-emerald-400" : "text-rose-400"
                           }`}
                         >
@@ -470,15 +472,15 @@ export default function PortfolioPage() {
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-500/30">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-3.5">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-indigo-950/80 text-indigo-300 border border-indigo-500/30">
                           {s.sector}
                         </span>
-                        <span className="text-[11px] text-slate-500">via {s.source}</span>
+                        <span className="text-xs text-slate-500">via {s.source}</span>
                       </div>
                       <span
-                        className={`text-xs font-semibold px-2 py-0.5 rounded-md border tabular-nums ${
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-lg border tabular-nums ${
                           up1M
                             ? "bg-emerald-950/60 text-emerald-400 border-emerald-500/30"
                             : "bg-rose-950/60 text-rose-400 border-rose-500/30"
@@ -488,7 +490,7 @@ export default function PortfolioPage() {
                       </span>
                     </div>
 
-                    <div className="relative h-24 mt-3">
+                    <div className="relative h-28 mt-4">
                       <Line
                         data={{
                           labels: chartLabels,
@@ -530,19 +532,19 @@ export default function PortfolioPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-slate-800/80 text-xs">
+                    <div className="grid grid-cols-3 gap-3 mt-4 pt-3.5 border-t border-slate-800/80 text-xs sm:text-sm">
                       <div>
-                        <span className="text-slate-500 block">P/E</span>
+                        <span className="text-slate-500 text-xs block mb-0.5">P/E</span>
                         <span className="font-semibold text-slate-200 tabular-nums">{s.pe.toFixed(2)}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">Div Yield</span>
+                        <span className="text-slate-500 text-xs block mb-0.5">Div Yield</span>
                         <span className="font-semibold text-slate-200 tabular-nums">
                           {s.divYield !== null ? `${s.divYield.toFixed(2)}%` : "—"}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">52W Range</span>
+                        <span className="text-slate-500 text-xs block mb-0.5">52W Range</span>
                         <span className="font-semibold text-slate-200 tabular-nums">
                           ₹{s.low52.toFixed(0)}–{s.high52.toFixed(0)}
                         </span>
@@ -550,14 +552,14 @@ export default function PortfolioPage() {
                     </div>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-slate-800/80 space-y-1.5">
+                  <div className="mt-4 pt-3.5 border-t border-slate-800/80 space-y-2">
                     {s.headlines.map((h) => (
                       <a
                         key={h.url}
                         href={h.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="block text-xs text-slate-400 hover:text-indigo-300 leading-snug"
+                        className="block text-xs sm:text-sm text-slate-400 hover:text-indigo-300 leading-relaxed"
                       >
                         <span className="font-medium text-slate-200">{h.source}:</span> {h.title} ↗
                       </a>

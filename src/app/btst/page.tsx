@@ -188,28 +188,30 @@ export default function BtstPage() {
   const stopLoss = Math.round(cues.baseNifty - 110);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       {/* Command Center Header */}
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-2xl font-bold text-white">Nifty 50 BTST &amp; GIFT Nifty Command Center</h2>
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
-              paused
-                ? "bg-amber-950/60 text-amber-300 border-amber-500/40"
-                : "bg-emerald-950/60 text-emerald-400 border-emerald-500/40"
-            }`}
-          >
+      <section className="bg-[#0b1220] border border-slate-800/90 rounded-2xl p-5 sm:p-6 flex flex-col gap-4 shadow-lg shadow-black/20">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-2xl font-bold tracking-tight text-white">Nifty 50 BTST &amp; GIFT Nifty Command Center</h2>
             <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                paused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"
+              className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs sm:text-sm font-semibold border ${
+                paused
+                  ? "bg-amber-950/60 text-amber-300 border-amber-500/40"
+                  : "bg-emerald-950/60 text-emerald-400 border-emerald-500/40"
               }`}
-            />
-            {paused ? "Auto-Refresh Paused" : "Live Auto-Refresh Active"}
-          </span>
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  paused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"
+                }`}
+              />
+              {paused ? "Auto-Refresh Paused" : "Live Auto-Refresh Active"}
+            </span>
+          </div>
         </div>
 
-        <p className="text-xs text-slate-400 tabular-nums">
+        <p className="text-xs sm:text-sm text-slate-400 tabular-nums">
           Feed:{" "}
           <span className="text-emerald-400 font-medium">
             Nifty 50 {liveMeta.niftyPrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (
@@ -221,8 +223,8 @@ export default function BtstPage() {
         </p>
 
         {/* Poll Control Bar */}
-        <div className="flex flex-wrap items-center gap-2 bg-[#0b1220] border border-slate-800/90 rounded-xl px-3 py-2 w-fit">
-          <span className="text-xs text-slate-300 tabular-nums px-1">
+        <div className="flex flex-wrap items-center gap-2.5 bg-[#060a14] border border-slate-800/90 rounded-xl px-4 py-2.5 w-fit">
+          <span className="text-xs sm:text-sm text-slate-300 tabular-nums pr-1">
             Next poll: <strong className="text-white">{paused ? "Paused" : `${countdown}s`}</strong>
           </span>
           <select
@@ -232,7 +234,7 @@ export default function BtstPage() {
               setPollIntervalSec(sec);
               setCountdown(sec);
             }}
-            className="bg-[#060a14] border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="bg-[#0b1220] border border-slate-700 text-slate-200 text-xs sm:text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             <option value={15}>Every 15s</option>
             <option value={30}>Every 30s</option>
@@ -241,14 +243,14 @@ export default function BtstPage() {
           <button
             type="button"
             onClick={() => setPaused((p) => !p)}
-            className="px-3 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+            className="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
           >
             {paused ? "Resume" : "Pause"}
           </button>
           <button
             type="button"
             onClick={() => refreshLive(true)}
-            className="px-3.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition"
+            className="px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition"
           >
             Refresh Now
           </button>
@@ -256,27 +258,27 @@ export default function BtstPage() {
       </section>
 
       {/* Nifty 50 BTST Position Engine Card */}
-      <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-5 space-y-5 shadow-xl shadow-black/25">
+      <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-6 sm:p-7 space-y-6 shadow-xl shadow-black/25">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-400">
+            <div className="text-xs font-semibold uppercase tracking-wider text-indigo-400">
               Nifty 50 BTST Position Engine
             </div>
-            <h3 className="text-xl font-bold text-white mt-0.5">
+            <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white mt-1">
               Buy Today, Sell Tomorrow (Live Model)
             </h3>
           </div>
-          <span className="inline-flex items-center px-3 py-1 rounded-lg text-xs font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 self-start sm:self-auto">
+          <span className="inline-flex items-center px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 self-start sm:self-auto">
             {prediction.signal}
           </span>
         </div>
 
         {/* 4 KPI Boxes */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
-            <div className="text-xs text-slate-400">Composite Score</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-4 sm:p-5">
+            <div className="text-xs sm:text-sm text-slate-400">Composite Score</div>
             <div
-              className={`text-2xl font-bold tabular-nums mt-1 ${
+              className={`text-2xl sm:text-3xl font-bold tabular-nums mt-1.5 ${
                 prediction.score >= 10
                   ? "text-emerald-400"
                   : prediction.score > -25
@@ -289,30 +291,30 @@ export default function BtstPage() {
             </div>
           </div>
 
-          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
-            <div className="text-xs text-slate-400">Entry / Support</div>
-            <div className="text-2xl font-bold text-white tabular-nums mt-1">
+          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-4 sm:p-5">
+            <div className="text-xs sm:text-sm text-slate-400">Entry / Support</div>
+            <div className="text-2xl sm:text-3xl font-bold text-white tabular-nums mt-1.5">
               {entryLow.toLocaleString("en-IN")}–{entryHigh.toLocaleString("en-IN")}
             </div>
           </div>
 
-          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
-            <div className="text-xs text-slate-400">Target Zone</div>
-            <div className="text-2xl font-bold text-emerald-400 tabular-nums mt-1">
+          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-4 sm:p-5">
+            <div className="text-xs sm:text-sm text-slate-400">Target Zone</div>
+            <div className="text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums mt-1.5">
               {targetLow.toLocaleString("en-IN")} → {targetHigh.toLocaleString("en-IN")}
             </div>
           </div>
 
-          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
-            <div className="text-xs text-slate-400">Stop-Loss</div>
-            <div className="text-2xl font-bold text-rose-400 tabular-nums mt-1">
+          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-4 sm:p-5">
+            <div className="text-xs sm:text-sm text-slate-400">Stop-Loss</div>
+            <div className="text-2xl sm:text-3xl font-bold text-rose-400 tabular-nums mt-1.5">
               {stopLoss.toLocaleString("en-IN")}
             </div>
           </div>
         </div>
 
         {/* Rationale Callout */}
-        <div className="bg-[#060a14] border border-slate-800/90 rounded-xl p-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
+        <div className="bg-[#060a14] border border-slate-800/90 rounded-xl p-5 text-xs sm:text-sm text-slate-300 leading-relaxed">
           <strong className="text-white">Live Model Context:</strong> Comparing GIFT Nifty (
           {cues.giftNifty.toLocaleString("en-IN")}) against live Nifty 50 spot (
           {cues.baseNifty.toLocaleString("en-IN")}) implies a{" "}
@@ -326,9 +328,9 @@ export default function BtstPage() {
         </div>
 
         {/* Live Cue Override */}
-        <div className="bg-[#060a14] border border-slate-800/90 rounded-xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">
+        <div className="bg-[#060a14] border border-slate-800/90 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-semibold text-slate-200">
               Live Cue Override (Auto-synced from /api/market/live; edit GIFT Nifty if needed)
             </span>
             <button
@@ -337,21 +339,21 @@ export default function BtstPage() {
                 setUserEdited(false);
                 setCues(liveDefaults);
               }}
-              className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+              className="text-xs sm:text-sm font-medium text-indigo-400 hover:text-indigo-300"
             >
               Sync to Live
             </button>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[
               { key: "giftNifty" as const, label: "GIFT Nifty", step: 5 },
               { key: "spPct" as const, label: "US S&P %", step: 0.1 },
               { key: "indiaVix" as const, label: "India VIX", step: 0.1 },
               { key: "usdInr" as const, label: "USD / INR (₹)", step: 0.05 },
             ].map((field) => (
-              <label key={field.key} className="block text-xs">
-                <span className="text-slate-400 block mb-1">{field.label}</span>
+              <label key={field.key} className="block text-xs sm:text-sm">
+                <span className="text-slate-400 block mb-1.5">{field.label}</span>
                 <input
                   type="number"
                   step={field.step}
@@ -363,25 +365,25 @@ export default function BtstPage() {
                       setCues((prev) => ({ ...prev, [field.key]: num }));
                     }
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0b1220] border border-slate-700/80 text-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1220] border border-slate-700/80 text-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 />
               </label>
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
-            <span className="text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/80">
+            <span className="text-xs text-slate-500">
               Powered by <code className="text-slate-300">GET /api/market/live</code>,{" "}
               <code className="text-slate-300">POST /api/predict/btst</code> &amp;{" "}
               <code className="text-slate-300">POST /api/alerts/send</code>
             </span>
             <div className="flex items-center gap-3">
-              {alertStatus && <span className="text-xs text-amber-300">{alertStatus}</span>}
+              {alertStatus && <span className="text-xs sm:text-sm text-amber-300">{alertStatus}</span>}
               <button
                 type="button"
                 disabled={sendingAlert}
                 onClick={sendBtstAlert}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 border border-slate-700 transition"
+                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 border border-slate-700 transition"
               >
                 {sendingAlert ? "Sending..." : "Send BTST Alert"}
               </button>
@@ -391,29 +393,29 @@ export default function BtstPage() {
       </section>
 
       {/* GIFT Nifty Card */}
-      <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-5 space-y-4 shadow-xl shadow-black/25">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-6 sm:p-7 space-y-5 shadow-xl shadow-black/25">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+            <div className="text-xs font-semibold uppercase tracking-wider text-amber-400">
               GIFT NIFTY / SPOT REFERENCE
             </div>
-            <div className="flex items-baseline gap-3 mt-1 flex-wrap">
-              <span className="text-3xl font-bold text-white tabular-nums">
+            <div className="flex items-baseline gap-3 mt-1.5 flex-wrap">
+              <span className="text-3xl sm:text-4xl font-bold text-white tabular-nums">
                 {cues.giftNifty.toLocaleString("en-IN", {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}
               </span>
-              <span className="text-xs font-medium text-slate-400 tabular-nums">
+              <span className="text-xs sm:text-sm font-medium text-slate-400 tabular-nums">
                 Spot Nifty: {cues.baseNifty.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
 
           <div className="sm:text-right">
-            <div className="text-xs text-slate-400">Implied Nifty Gap</div>
+            <div className="text-xs sm:text-sm text-slate-400">Implied Nifty Gap</div>
             <div
-              className={`text-lg font-bold tabular-nums ${
+              className={`text-lg sm:text-xl font-bold tabular-nums mt-0.5 ${
                 prediction.gap >= 0 ? "text-emerald-400" : "text-rose-400"
               }`}
             >
@@ -425,14 +427,14 @@ export default function BtstPage() {
         </div>
 
         {/* Gap Meter */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-400">
             <span>Gap Down (&lt;-50)</span>
             <span>Flat (-50..+50)</span>
             <span>Mod Gap-Up (+50..+150)</span>
             <span className="text-emerald-400 font-semibold">Strong (&gt;+150)</span>
           </div>
-          <div className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden">
+          <div className="h-3 w-full rounded-full bg-slate-800 overflow-hidden">
             <div
               className="h-full rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-300"
               style={{ width: `${meterFillPct}%` }}
@@ -441,7 +443,7 @@ export default function BtstPage() {
         </div>
 
         {/* GIFT Nifty Chart */}
-        <div className="relative h-52 pt-2">
+        <div className="relative h-60 pt-2">
           <Line
             data={{
               labels: GIFT_NIFTY_SERIES.labels,

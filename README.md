@@ -116,9 +116,24 @@ nifty-market-suite/
     │       ├── health/route.ts
     │       └── predict/btst/route.ts
     ├── components/
+    │   ├── ChartRegistry.ts
+    │   ├── Footer.tsx
     │   └── Nav.tsx
     └── lib/
+        ├── liveMarket.ts
         ├── marketData.ts
         ├── rateLimit.ts
         └── validation.ts
 ```
+
+## Author & Links
+
+- **Author:** Sagar Vakharia
+- **LinkedIn:** [Sagar Vakharia](https://www.linkedin.com/in/sagar-vakharia-869a4b16a/)
+- **GitHub:** [github.com/SagarVakharia](https://github.com/SagarVakharia)
+
+## Disclaimer & Copyright
+
+&copy; 2026 Sagar Vakharia. All rights reserved.
+
+Market data, BTST signals, and research ideas are provided strictly for informational and educational purposes only and do not constitute financial or investment advice.

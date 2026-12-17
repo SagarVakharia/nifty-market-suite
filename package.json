@@ -2,6 +2,10 @@
   "name": "nifty-market-suite",
   "version": "1.0.0",
   "private": true,
+  "author": {
+    "name": "Sagar Vakharia",
+    "url": "https://www.linkedin.com/in/sagar-vakharia-869a4b16a/"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

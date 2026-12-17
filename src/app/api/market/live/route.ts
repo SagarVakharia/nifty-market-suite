@@ -16,11 +16,16 @@ export async function GET(req: NextRequest) {
   const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
   const scope = req.nextUrl.searchParams.get("scope");
 
-  if (scope === "research") {
-    const research = await getLiveResearch(forceRefresh);
-    return NextResponse.json(research);
-  }
+  try {
+    if (scope === "research") {
+      const research = await getLiveResearch(forceRefresh);
+      return NextResponse.json(research);
+    }
 
-  const overview = await getLiveMarketOverview(forceRefresh);
-  return NextResponse.json(overview);
+    const overview = await getLiveMarketOverview(forceRefresh);
+    return NextResponse.json(overview);
+  } catch (err) {
+    console.error("[Live Market API Error]", err);
+    return NextResponse.json({ error: "Unable to load live market data." }, { status: 500 });
+  }
 }
