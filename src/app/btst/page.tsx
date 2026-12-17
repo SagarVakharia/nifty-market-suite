@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Line } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
+import { WhatsAppDigestCard } from "@/components/WhatsAppDigestCard";
 import { GIFT_NIFTY_SERIES } from "@/lib/marketData";
 
 ensureChartsRegistered();
@@ -478,6 +479,8 @@ export default function BtstPage() {
           />
         </div>
       </section>
+
+      <WhatsAppDigestCard giftNifty={cues.giftNifty} />
     </div>
   );
 }

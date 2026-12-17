@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Bar } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
+import { WhatsAppDigestCard } from "@/components/WhatsAppDigestCard";
 import { LONG_TERM_PICKS, SWING_SETUPS, type ResearchPick } from "@/lib/marketData";
 
 ensureChartsRegistered();
@@ -354,6 +355,8 @@ export default function ResearchPage() {
           </section>
         </>
       )}
+
+      <WhatsAppDigestCard />
     </div>
   );
 }

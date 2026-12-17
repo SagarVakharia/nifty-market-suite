@@ -1,0 +1,112 @@
+import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit } from "@/lib/rateLimit";
+import {
+  buildDailyDigest,
+  dispatchWhatsAppMessage,
+  getConfiguredProvider,
+} from "@/lib/whatsappDigest";
+
+export async function GET(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const rpm = Number(process.env.RATE_LIMIT_ALERT_RPM ?? 5);
+  const limit = checkRateLimit(`daily-get:${ip}`, Number.isFinite(rpm) ? rpm : 5);
+  if (!limit.allowed) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
+  const isPreview = req.nextUrl.searchParams.get("preview") === "1";
+  const provider = getConfiguredProvider();
+
+  if (isPreview) {
+    const digest = await buildDailyDigest();
+    return NextResponse.json({
+      preview: true,
+      configured: Boolean(provider),
+      provider,
+      ...digest,
+    });
+  }
+
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret) {
+    const auth = req.headers.get("authorization");
+    if (auth !== `Bearer ${cronSecret}`) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+  }
+
+  if (!provider) {
+    return NextResponse.json(
+      {
+        error:
+          "WhatsApp provider not configured. Add CALLMEBOT_API_KEY (free) in .env.local or GitHub Secrets.",
+      },
+      { status: 503 }
+    );
+  }
+
+  try {
+    const digest = await buildDailyDigest();
+    const sent = await dispatchWhatsAppMessage(digest.message);
+    return NextResponse.json({ ...sent, ...digest });
+  } catch (err) {
+    console.error("[Daily Alert Error]", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to dispatch daily digest." },
+      { status: 502 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const rpm = Number(process.env.RATE_LIMIT_ALERT_RPM ?? 5);
+  const limit = checkRateLimit(`daily-post:${ip}`, Number.isFinite(rpm) ? rpm : 5);
+  if (!limit.allowed) {
+    return NextResponse.json({ error: "Alert rate limit exceeded" }, { status: 429 });
+  }
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const giftNifty =
+      typeof body?.giftNifty === "number" &&
+      Number.isFinite(body.giftNifty) &&
+      body.giftNifty >= 10000 &&
+      body.giftNifty <= 50000
+        ? body.giftNifty
+        : undefined;
+    const dryRun = body?.dryRun === true;
+
+    const digest = await buildDailyDigest(giftNifty);
+    const provider = getConfiguredProvider();
+
+    if (dryRun) {
+      return NextResponse.json({
+        dryRun: true,
+        configured: Boolean(provider),
+        provider,
+        ...digest,
+      });
+    }
+
+    if (!provider) {
+      return NextResponse.json(
+        {
+          error:
+            "WhatsApp provider not configured yet. Add CALLMEBOT_API_KEY (free) in .env.local and restart the dev server.",
+          previewMessage: digest.message,
+        },
+        { status: 503 }
+      );
+    }
+
+    const sent = await dispatchWhatsAppMessage(digest.message);
+    return NextResponse.json({ ...sent, ...digest });
+  } catch (err) {
+    console.error("[Daily Alert POST Error]", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to send daily digest." },
+      { status: 502 }
+    );
+  }
+}

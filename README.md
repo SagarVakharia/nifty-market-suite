@@ -82,8 +82,18 @@ npm run start
 - `GET /api/market/live` — Live S&P 500, Nasdaq, DAX, STI, Nifty 50, Sensex, India VIX, and USD/INR (`?scope=research` for live Research CMP)
 - `GET /api/fx` — Live USD/INR feed with rate limiting & snapshot fallback
 - `POST /api/predict/btst` — Schema-validated BTST score & signal calculator (`giftNifty`, `spPct`, `indiaVix`, `usdInr`, optional `baseNifty`)
-- `POST /api/alerts/send` — Optional Twilio SMS/WhatsApp alert sender (requires Twilio env vars)
+- `POST /api/alerts/send` — WhatsApp/SMS alert sender (auto-detects CallMeBot, Meta Cloud API, or Twilio)
+- `GET|POST /api/alerts/daily` — Generates live BTST + Swing Trade WhatsApp digest (`?preview=1` or `{ dryRun: true }` to preview without sending)
 - `GET /api/health` — Server health check
+
+## Daily WhatsApp Alerts (Free Setup for `+91 8329532226`)
+
+Automated weekday delivery at **3:00 PM IST** is configured in [`.github/workflows/daily-whatsapp.yml`](.github/workflows/daily-whatsapp.yml) using [`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs).
+
+### Recommended Free Option: CallMeBot (no credit card, no 72-hour expiry)
+1. Save **+34 644 26 33 77** (check [callmebot.com](https://www.callmebot.com/) if the active bot number rotates) in WhatsApp and send: `I allow callmebot to send me messages`
+2. Copy the `apikey` it replies with.
+3. Add `CALLMEBOT_API_KEY=<your-key>` to `.env.local` (for local **Send to WhatsApp Now** buttons on `/btst` and `/research`), and add `CALLMEBOT_PHONE=918329532226` + `CALLMEBOT_API_KEY=<your-key>` in GitHub **Settings → Secrets and variables → Actions** for automatic Mon–Fri 3:00 PM IST delivery.
 
 ## Live Market Data & Baseline
 
