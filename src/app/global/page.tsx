@@ -1,46 +1,172 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Line } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
 import { GLOBAL_CHARTS_DATA } from "@/lib/marketData";
 
 ensureChartsRegistered();
 
-const DEFAULT_CUES = {
-  us: 1.96,
-  de: 0.90,
-  sg: 0.66,
-  fx: 0.59,
-};
+interface IndexData {
+  price: number;
+  change1D: number;
+  pct1D: number;
+  labels: string[];
+  values: number[];
+  lastDate: string;
+  color: string;
+}
+
+interface MarketOverviewResponse {
+  fetchedAt: string;
+  source: "live" | "snapshot";
+  fx: {
+    rate: number;
+    source: string;
+    updatedAt: string;
+    pct1D: number;
+    labels: string[];
+    values: number[];
+  };
+  indices: {
+    sp500: IndexData;
+    nasdaq: IndexData;
+    dax: IndexData;
+    sti: IndexData;
+    nifty: IndexData;
+    sensex: IndexData;
+  };
+}
 
 export default function GlobalPage() {
-  const [cues, setCues] = useState(DEFAULT_CUES);
+  const [liveCues, setLiveCues] = useState({ us: 1.96, de: 0.9, sg: 0.66, fx: 0.59 });
+  const [cues, setCues] = useState({ us: 1.96, de: 0.9, sg: 0.66, fx: 0.59 });
+  const [userEdited, setUserEdited] = useState(false);
   const [usdAmount, setUsdAmount] = useState("100");
-  const [liveFx, setLiveFx] = useState<{ rate: number; source: string; updatedAt: string }>({
-    rate: 92.9955,
-    source: "snapshot",
-    updatedAt: "Nov 29, 2026 · 00:30 UTC",
+  const [refreshing, setRefreshing] = useState(false);
+  const [dataSource, setDataSource] = useState<"live" | "snapshot">("snapshot");
+  const [lastUpdated, setLastUpdated] = useState("Loading live feed...");
+
+  const [market, setMarket] = useState<MarketOverviewResponse["indices"]>({
+    sp500: {
+      price: 7297.49,
+      change1D: 114.71,
+      pct1D: 1.6,
+      labels: GLOBAL_CHARTS_DATA.us.labels,
+      values: GLOBAL_CHARTS_DATA.us.values,
+      lastDate: "Snapshot",
+      color: GLOBAL_CHARTS_DATA.us.color,
+    },
+    nasdaq: {
+      price: 24129.5,
+      change1D: 543.7,
+      pct1D: 2.31,
+      labels: GLOBAL_CHARTS_DATA.us.labels,
+      values: GLOBAL_CHARTS_DATA.us.values,
+      lastDate: "Snapshot",
+      color: "#10b981",
+    },
+    dax: {
+      price: 25441.24,
+      change1D: 225.72,
+      pct1D: 0.9,
+      labels: GLOBAL_CHARTS_DATA.de.labels,
+      values: GLOBAL_CHARTS_DATA.de.values,
+      lastDate: "Snapshot",
+      color: GLOBAL_CHARTS_DATA.de.color,
+    },
+    sti: {
+      price: 4995.23,
+      change1D: 32.59,
+      pct1D: 0.66,
+      labels: GLOBAL_CHARTS_DATA.sg.labels,
+      values: GLOBAL_CHARTS_DATA.sg.values,
+      lastDate: "Snapshot",
+      color: GLOBAL_CHARTS_DATA.sg.color,
+    },
+    nifty: {
+      price: 25607.2,
+      change1D: -277.0,
+      pct1D: -1.07,
+      labels: ["Snapshot"],
+      values: [25607.2],
+      lastDate: "Snapshot",
+      color: "#6366f1",
+    },
+    sensex: {
+      price: 83339.26,
+      change1D: -985.74,
+      pct1D: -1.17,
+      labels: ["Snapshot"],
+      values: [83339.26],
+      lastDate: "Snapshot",
+      color: "#38bdf8",
+    },
   });
 
-  useEffect(() => {
-    fetch("/api/fx")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.usdInr) {
-          setLiveFx({
-            rate: d.usdInr,
-            source: d.source ?? "live",
-            updatedAt: d.updatedAt ? new Date(d.updatedAt).toLocaleString("en-IN") : "Live",
-          });
+  const [liveFx, setLiveFx] = useState({
+    rate: 92.9955,
+    source: "snapshot",
+    updatedAt: "Snapshot",
+    labels: GLOBAL_CHARTS_DATA.fx.labels,
+    values: GLOBAL_CHARTS_DATA.fx.values,
+  });
+
+  const loadMarket = useCallback(
+    async (force = false) => {
+      setRefreshing(true);
+      try {
+        const res = await fetch(`/api/market/live${force ? "?refresh=1" : ""}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data: MarketOverviewResponse = await res.json();
+        setMarket(data.indices);
+        setLiveFx({
+          rate: data.fx.rate,
+          source: data.fx.source,
+          updatedAt: new Date(data.fx.updatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
+          labels: data.fx.labels,
+          values: data.fx.values,
+        });
+        const nextLiveCues = {
+          us: +(((data.indices.sp500.pct1D + data.indices.nasdaq.pct1D) / 2)).toFixed(2),
+          de: +data.indices.dax.pct1D.toFixed(2),
+          sg: +data.indices.sti.pct1D.toFixed(2),
+          fx: +data.fx.pct1D.toFixed(2),
+        };
+        setLiveCues(nextLiveCues);
+        if (!userEdited) {
+          setCues(nextLiveCues);
         }
-      })
-      .catch(() => {});
-  }, []);
+        setDataSource(data.source);
+        setLastUpdated(
+          new Intl.DateTimeFormat("en-IN", {
+            timeZone: "Asia/Kolkata",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: true,
+          }).format(new Date(data.fetchedAt || Date.now())) + " IST"
+        );
+      } catch {
+        setLastUpdated("Snapshot fallback");
+      } finally {
+        setRefreshing(false);
+      }
+    },
+    [userEdited]
+  );
+
+  useEffect(() => {
+    loadMarket(false);
+    const id = setInterval(() => loadMarket(false), 60_000);
+    return () => clearInterval(id);
+  }, [loadMarket]);
 
   const prediction = useMemo(() => {
-    const compositePct = (0.40 * cues.us + 0.20 * cues.de + 0.20 * cues.sg - 0.20 * cues.fx) * 0.70;
-    const baseNifty = 25607.20;
+    const compositePct = (0.4 * cues.us + 0.2 * cues.de + 0.2 * cues.sg - 0.2 * cues.fx) * 0.7;
+    const baseNifty = market.nifty.price;
     const gapPts = baseNifty * (compositePct / 100);
     const projNifty = baseNifty + gapPts;
     const score = Math.max(-100, Math.min(100, Math.round(compositePct * 100)));
@@ -59,7 +185,7 @@ export default function GlobalPage() {
     }
 
     return { compositePct, gapPts, projNifty, score, badge, badgeClass };
-  }, [cues]);
+  }, [cues, market.nifty.price]);
 
   const convertedInr = useMemo(() => {
     const val = Number(usdAmount);
@@ -73,55 +199,87 @@ export default function GlobalPage() {
   const chartCards = [
     {
       title: "🇺🇸 US Market (S&P 500 & Nasdaq)",
-      subtitle: "Closed Fri, Nov 27, 2026 (Early Thanksgiving close)",
-      headline: "7,297.49",
-      delta: "+1.60% · Nasdaq: 24,129.50 (+2.31%)",
-      deltaColor: "text-emerald-400",
-      data: GLOBAL_CHARTS_DATA.us,
-      prefix: "",
-      note: "AI & tech shares rebounded strongly after Thanksgiving, lifting Nasdaq +2.31% and S&P 500 +1.60%.",
+      subtitle: `Latest session: ${market.sp500.lastDate}`,
+      headline: market.sp500.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      delta: `${market.sp500.pct1D >= 0 ? "+" : ""}${market.sp500.pct1D.toFixed(2)}% · Nasdaq: ${market.nasdaq.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${market.nasdaq.pct1D >= 0 ? "+" : ""}${market.nasdaq.pct1D.toFixed(2)}%)`,
+      deltaColor: market.sp500.pct1D >= 0 ? "text-emerald-400" : "text-rose-400",
+      data: market.sp500,
     },
     {
       title: "🇩🇪 German Market (DAX)",
-      subtitle: "Closed Fri, Nov 27, 2026 · 20:00 CET",
-      headline: "25,441.24",
-      delta: "+225.72 (+0.90%)",
-      deltaColor: "text-emerald-400",
-      data: GLOBAL_CHARTS_DATA.de,
-      prefix: "",
-      note: "DAX extended its two-day recovery above 25,400 after rebounding from mid-week tariff-related lows.",
+      subtitle: `Latest session: ${market.dax.lastDate}`,
+      headline: market.dax.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      delta: `${market.dax.change1D >= 0 ? "+" : ""}${market.dax.change1D.toFixed(2)} (${market.dax.pct1D >= 0 ? "+" : ""}${market.dax.pct1D.toFixed(2)}%)`,
+      deltaColor: market.dax.pct1D >= 0 ? "text-emerald-400" : "text-rose-400",
+      data: market.dax,
     },
     {
       title: "🇸🇬 Singapore Market (Straits Times Index)",
-      subtitle: "Closed Fri, Nov 27, 2026 · SGX",
-      headline: "4,995.23",
-      delta: "+32.59 (+0.66%)",
-      deltaColor: "text-emerald-400",
-      data: GLOBAL_CHARTS_DATA.sg,
-      prefix: "",
-      note: "STI climbed 0.66% on Friday to approach 5,000, recovering from a 6-month low on banking & energy gains.",
+      subtitle: `Latest session: ${market.sti.lastDate}`,
+      headline: market.sti.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      delta: `${market.sti.change1D >= 0 ? "+" : ""}${market.sti.change1D.toFixed(2)} (${market.sti.pct1D >= 0 ? "+" : ""}${market.sti.pct1D.toFixed(2)}%)`,
+      deltaColor: market.sti.pct1D >= 0 ? "text-emerald-400" : "text-rose-400",
+      data: market.sti,
     },
   ];
 
+  const fxMin = Math.min(...liveFx.values);
+  const fxMax = Math.max(...liveFx.values);
+
   return (
     <div className="space-y-6">
+      {/* Live Status Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0b1220] border border-slate-800/90 rounded-xl px-3.5 py-2">
+        <div className="flex items-center gap-2.5 flex-wrap text-xs">
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold border ${
+              dataSource === "live"
+                ? "bg-emerald-950/60 text-emerald-400 border-emerald-500/40"
+                : "bg-amber-950/60 text-amber-300 border-amber-500/40"
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                dataSource === "live" ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
+              }`}
+            />
+            {dataSource === "live" ? "Live Global & FX Feed" : "Snapshot Fallback"}
+          </span>
+          <span className="text-slate-400 tabular-nums">
+            Updated: <strong className="text-slate-200">{lastUpdated}</strong>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          disabled={refreshing}
+          onClick={() => loadMarket(true)}
+          className="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition"
+        >
+          {refreshing ? "Refreshing..." : "Refresh Now"}
+        </button>
+      </div>
+
       {/* Indian Market Prediction Dashboard */}
       <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-5 shadow-lg shadow-black/20">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-800 pb-4 mb-4">
           <div>
             <h2 className="text-lg font-bold text-white">
-              Indian Market Prediction Dashboard (Monday, Nov 30, 2026)
+              Indian Market Prediction Dashboard (Live Cues)
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Directional model combining US, Europe, Singapore cues, USD/INR pressure, and GIFT Nifty implied open. Adjust sliders to test what-if scenarios.
+              Directional model combining live US, Europe, Singapore cues and USD/INR pressure. Adjust sliders to test what-if scenarios.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setCues(DEFAULT_CUES)}
+            onClick={() => {
+              setUserEdited(false);
+              setCues(liveCues);
+            }}
             className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-[#060a14] hover:bg-slate-800 text-slate-200 self-start transition"
           >
-            Reset to Latest Snapshot
+            Reset to Live Cues
           </button>
         </div>
 
@@ -130,7 +288,7 @@ export default function GlobalPage() {
           <div className="rounded-xl border border-slate-800 bg-[#060a14] p-4 flex flex-col justify-between">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Projected Nifty 50 Open
+                Projected Next Nifty 50 Open
               </div>
               <div className="flex items-baseline gap-2.5 mt-2 flex-wrap">
                 <span className="text-3xl font-bold text-white tabular-nums">
@@ -158,18 +316,30 @@ export default function GlobalPage() {
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-3 leading-relaxed">
-                Strong Friday rallies in US tech (Nasdaq +2.31%) and Europe (DAX +0.90%), paired with a steady Singapore STI (+0.66%) and GIFT Nifty at 25,875, point to a positive Monday rebound after Nifty&apos;s 1.07% Friday dip.
+                Live model inputs: S&amp;P 500 ({market.sp500.pct1D >= 0 ? "+" : ""}
+                {market.sp500.pct1D.toFixed(2)}%), Nasdaq ({market.nasdaq.pct1D >= 0 ? "+" : ""}
+                {market.nasdaq.pct1D.toFixed(2)}%), DAX ({market.dax.pct1D >= 0 ? "+" : ""}
+                {market.dax.pct1D.toFixed(2)}%), STI ({market.sti.pct1D >= 0 ? "+" : ""}
+                {market.sti.pct1D.toFixed(2)}%), and USD/INR at ₹{liveFx.rate.toFixed(2)}.
               </p>
             </div>
 
             <div className="mt-4 pt-3 border-t border-slate-800 grid grid-cols-2 gap-2 text-xs">
               <div>
-                <span className="text-slate-500 block">Nifty 50 (Nov 27 Close)</span>
-                <span className="font-semibold text-slate-200 tabular-nums">25,607.20 (-1.07%)</span>
+                <span className="text-slate-500 block">Nifty 50 ({market.nifty.lastDate})</span>
+                <span className="font-semibold text-slate-200 tabular-nums">
+                  {market.nifty.price.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (
+                  {market.nifty.pct1D >= 0 ? "+" : ""}
+                  {market.nifty.pct1D.toFixed(2)}%)
+                </span>
               </div>
               <div>
-                <span className="text-slate-500 block">BSE Sensex (Nov 27 Close)</span>
-                <span className="font-semibold text-slate-200 tabular-nums">83,339.26 (-1.17%)</span>
+                <span className="text-slate-500 block">BSE Sensex ({market.sensex.lastDate})</span>
+                <span className="font-semibold text-slate-200 tabular-nums">
+                  {market.sensex.price.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (
+                  {market.sensex.pct1D >= 0 ? "+" : ""}
+                  {market.sensex.pct1D.toFixed(2)}%)
+                </span>
               </div>
             </div>
           </div>
@@ -238,9 +408,10 @@ export default function GlobalPage() {
                     max={item.max}
                     step={item.step}
                     value={val}
-                    onChange={(e) =>
-                      setCues((prev) => ({ ...prev, [item.key]: parseFloat(e.target.value) }))
-                    }
+                    onChange={(e) => {
+                      setUserEdited(true);
+                      setCues((prev) => ({ ...prev, [item.key]: parseFloat(e.target.value) }));
+                    }}
                     className="w-full accent-indigo-500 cursor-pointer"
                   />
                   <p className="text-[11px] text-slate-500 mt-1.5">{item.hint}</p>
@@ -305,8 +476,6 @@ export default function GlobalPage() {
                 }}
               />
             </div>
-
-            <p className="text-xs text-slate-400 mt-3">{card.note}</p>
           </article>
         ))}
 
@@ -332,10 +501,10 @@ export default function GlobalPage() {
           <div className="relative h-32 mt-3">
             <Line
               data={{
-                labels: GLOBAL_CHARTS_DATA.fx.labels,
+                labels: liveFx.labels,
                 datasets: [
                   {
-                    data: GLOBAL_CHARTS_DATA.fx.values,
+                    data: liveFx.values,
                     borderColor: GLOBAL_CHARTS_DATA.fx.color,
                     backgroundColor: `${GLOBAL_CHARTS_DATA.fx.color}20`,
                     borderWidth: 2,
@@ -381,7 +550,9 @@ export default function GlobalPage() {
               <span className="text-slate-500">=</span>
               <span className="font-bold text-white tabular-nums">{convertedInr}</span>
             </div>
-            <span className="text-[11px] text-slate-500">7D range: ₹92.24 – ₹93.00</span>
+            <span className="text-[11px] text-slate-500 tabular-nums">
+              1M range: ₹{fxMin.toFixed(2)} – ₹{fxMax.toFixed(2)}
+            </span>
           </div>
         </article>
       </section>

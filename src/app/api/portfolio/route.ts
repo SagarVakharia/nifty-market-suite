@@ -1,0 +1,19 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getLivePortfolio } from "@/lib/liveMarket";
+import { checkRateLimit } from "@/lib/rateLimit";
+
+export async function GET(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const rpm = Number(process.env.RATE_LIMIT_PUBLIC_RPM ?? 30);
+  const limit = checkRateLimit(`portfolio:${ip}`, Number.isFinite(rpm) ? rpm : 30);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests" },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+    );
+  }
+
+  const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
+  const payload = await getLivePortfolio(forceRefresh);
+  return NextResponse.json(payload);
+}

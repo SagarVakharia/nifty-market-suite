@@ -78,14 +78,16 @@ npm run start
 
 ## Node.js API Endpoints
 
+- `GET /api/portfolio` — Live NSE/BSE quotes & 1M daily series for all 12 holdings + global pulse (30s cache, `?refresh=1` to force)
+- `GET /api/market/live` — Live S&P 500, Nasdaq, DAX, STI, Nifty 50, Sensex, India VIX, and USD/INR (`?scope=research` for live Research CMP)
 - `GET /api/fx` — Live USD/INR feed with rate limiting & snapshot fallback
-- `POST /api/predict/btst` — Schema-validated BTST score & signal calculator (`giftNifty`, `spPct`, `indiaVix`, `usdInr`)
+- `POST /api/predict/btst` — Schema-validated BTST score & signal calculator (`giftNifty`, `spPct`, `indiaVix`, `usdInr`, optional `baseNifty`)
 - `POST /api/alerts/send` — Optional Twilio SMS/WhatsApp alert sender (requires Twilio env vars)
 - `GET /api/health` — Server health check
 
-## Updating Portfolio Data
+## Live Market Data & Baseline
 
-Edit `STOCKS` inside [`src/lib/marketData.ts`](src/lib/marketData.ts) to update tickers, prices, previous close, 1M %, P/E, or dividend yield.
+Portfolio holdings, global indices, Nifty 50, India VIX, and research CMP automatically fetch live updates from Yahoo Finance (`v8/finance/chart`) and `open.er-api.com`, auto-refreshing every 30–60s with a manual **Refresh Now** button. Fallback snapshot values live in [`src/lib/marketData.ts`](src/lib/marketData.ts).
 
 ## Project Structure
 

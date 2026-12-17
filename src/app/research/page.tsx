@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Bar } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
 import { LONG_TERM_PICKS, SWING_SETUPS, type ResearchPick } from "@/lib/marketData";
@@ -13,6 +13,43 @@ export default function ResearchPage() {
   const [activeTab, setActiveTab] = useState<ResearchTab>("longterm");
   const [capital, setCapital] = useState<number>(100000);
   const [riskPct, setRiskPct] = useState<number>(1.5);
+  const [longTermPicks, setLongTermPicks] = useState<ResearchPick[]>(LONG_TERM_PICKS);
+  const [swingSetups, setSwingSetups] = useState<ResearchPick[]>(SWING_SETUPS);
+  const [lastUpdated, setLastUpdated] = useState<string>("Loading live CMP...");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadResearch = useCallback(async (force = false) => {
+    setRefreshing(true);
+    try {
+      const res = await fetch(
+        `/api/market/live?scope=research${force ? "&refresh=1" : ""}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.longTermPicks)) setLongTermPicks(data.longTermPicks);
+      if (Array.isArray(data.swingSetups)) setSwingSetups(data.swingSetups);
+      setLastUpdated(
+        new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: true,
+        }).format(new Date(data.fetchedAt || Date.now())) + " IST"
+      );
+    } catch {
+      setLastUpdated("Snapshot fallback");
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadResearch(false);
+    const id = setInterval(() => loadResearch(false), 60_000);
+    return () => clearInterval(id);
+  }, [loadResearch]);
 
   const maxRisk = useMemo(() => {
     const cap = Number.isFinite(capital) && capital > 0 ? capital : 0;
@@ -27,27 +64,38 @@ export default function ResearchPage() {
     return { shares, allocation, riskPerShare };
   };
 
-  const activeList = activeTab === "swing" ? SWING_SETUPS : LONG_TERM_PICKS;
+  const activeList = activeTab === "swing" ? swingSetups : longTermPicks;
 
   return (
     <div className="space-y-5">
       {/* Header */}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="9" />
-              <polygon points="10 14 12 8 14 14 12 12 10 14" />
-            </svg>
-          </span>
-          <h2 className="text-2xl font-bold text-white">Daily Stock Research &amp; Trade Ideas</h2>
-          <span className="px-3 py-0.5 rounded-full text-xs font-medium bg-emerald-950/60 text-emerald-400 border border-emerald-500/40">
-            Research Digest · Nov 27–29, 2026
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="9" />
+                <polygon points="10 14 12 8 14 14 12 12 10 14" />
+              </svg>
+            </span>
+            <h2 className="text-2xl font-bold text-white">Daily Stock Research &amp; Trade Ideas</h2>
+            <span className="px-3 py-0.5 rounded-full text-xs font-medium bg-emerald-950/60 text-emerald-400 border border-emerald-500/40">
+              Live CMP · Updated {lastUpdated}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => loadResearch(true)}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition"
+          >
+            {refreshing ? "Refreshing..." : "Refresh CMP"}
+          </button>
         </div>
 
         <p className="text-xs text-slate-400">
-          Curated from brokerage reports &amp; NSE/BSE technical screeners · Educational research only, not investment advice
+          Curated from brokerage reports &amp; NSE/BSE technical screeners with live NSE CMP · Educational research only, not investment advice
         </p>
 
         {/* Sub-tabs */}
@@ -97,7 +145,7 @@ export default function ResearchPage() {
           <div>
             <h3 className="text-sm font-bold text-white">Position Size Calculator</h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Automatically sizes every card&apos;s recommended shares based on your stop-loss risk
+              Automatically sizes every card&apos;s recommended shares based on live CMP and stop-loss risk
             </p>
           </div>
         </div>
@@ -136,31 +184,30 @@ export default function ResearchPage() {
 
       {activeTab === "brief" ? (
         <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-5 space-y-4 shadow-lg shadow-black/20">
-          <h3 className="text-base font-bold text-white">Daily Research Brief · Nov 27–29, 2026</h3>
+          <h3 className="text-base font-bold text-white">Daily Research Brief</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm text-slate-300">
             <div className="p-4 rounded-xl bg-[#060a14] border border-slate-800 space-y-2">
               <div className="font-semibold text-emerald-400">Institutional &amp; Macro Backdrop</div>
               <p>
-                FIIs notched 19 consecutive sessions of cash buying (+₹1,634 Cr on Nov 27) alongside 4,403 index-future short-covering contracts. Global cues stay constructive with Nasdaq (+2.31%) and DAX (+0.90%) higher ahead of the Dec 2–4 RBI MPC meeting.
+                Live NSE prices auto-refresh every 60 seconds via Yahoo Finance. Check the BTST &amp; Global tabs for live Nifty 50, India VIX, USD/INR, and US/EU/Asia directional cues.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-[#060a14] border border-slate-800 space-y-2">
-              <div className="font-semibold text-amber-300">Sector &amp; Stock Highlights</div>
+              <div className="font-semibold text-amber-300">Target Upside &amp; Sizing</div>
               <p>
-                Defence &amp; Capital Goods (BEL +1.72% on ₹619 Cr orders, BHEL +120% YoY Q2 PAT) and Non-Ferrous Metals (HINDZINC silver rebound) lead relative strength. High-conviction long-term basket targets +17% to +52% over 9–15 months.
+                Each pick&apos;s upside percentage and recommended share count dynamically recalculate from its live NSE CMP against its target and invalidation stop-loss.
               </p>
             </div>
           </div>
         </section>
       ) : (
         <>
-          {/* Bar Chart for Long-Term Basket (or Swing Basket) */}
           <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-5 shadow-lg shadow-black/20">
             <div className="flex items-center justify-between gap-2 mb-4">
               <h3 className="text-sm sm:text-base font-bold text-white">
                 {activeTab === "longterm"
-                  ? "📊 Analyst Target Upside (%) — Long-Term Basket"
-                  : "⚡ Target Upside (%) — Swing Trade Setups"}
+                  ? "📊 Target Upside (%) from Live CMP — Long-Term Basket"
+                  : "⚡ Target Upside (%) from Live CMP — Swing Trade Setups"}
               </h3>
               <span className="text-xs text-slate-400">
                 {activeTab === "longterm" ? "9–15 Month Horizon" : "2–10 Day Horizon"}
@@ -188,7 +235,7 @@ export default function ResearchPage() {
                     legend: { display: false },
                     tooltip: {
                       callbacks: {
-                        label: (ctx) => ` +${ctx.parsed.y}% Target Upside`,
+                        label: (ctx) => ` ${Number(ctx.parsed.y) >= 0 ? "+" : ""}${ctx.parsed.y}% Target Upside`,
                       },
                     },
                   },
@@ -199,11 +246,10 @@ export default function ResearchPage() {
                     },
                     y: {
                       beginAtZero: true,
-                      suggestedMax: activeTab === "longterm" ? 60 : 15,
                       ticks: {
                         color: "#94a3b8",
                         font: { size: 11 },
-                        callback: (val) => `+${val}%`,
+                        callback: (val) => `${Number(val) >= 0 ? "+" : ""}${val}%`,
                       },
                       grid: { color: "rgba(30, 41, 59, 0.55)" },
                     },
@@ -213,7 +259,6 @@ export default function ResearchPage() {
             </div>
           </section>
 
-          {/* Screening Criteria */}
           <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-5 shadow-lg shadow-black/20">
             <h3 className="text-sm font-bold text-emerald-400 mb-2.5">
               🛡️ {activeTab === "longterm" ? "Long-Term Screening Criteria" : "Swing Setup Screening Rules"}
@@ -222,20 +267,19 @@ export default function ResearchPage() {
               {activeTab === "longterm" ? (
                 <>
                   <li>Q2 FY27 earnings momentum &amp; 15%+ revenue/profit visibility</li>
-                  <li>Defined buy zones &amp; invalidation stop-losses (1.9x–3.3x R:R)</li>
+                  <li>Defined buy zones &amp; invalidation stop-losses with live upside tracking</li>
                   <li>Diversified across Consumer, NBFC, AMC, Hotels, Auto &amp; PSU Mining</li>
                 </>
               ) : (
                 <>
-                  <li>Breakout or pullback setups with 1.5x+ relative volume confirmation</li>
+                  <li>Breakout or pullback setups with relative volume confirmation</li>
                   <li>Strict stop-loss sizing capped at {riskPct}% of ₹{capital.toLocaleString("en-IN")} capital (₹{Math.round(maxRisk).toLocaleString("en-IN")})</li>
-                  <li>2–10 trading day holding window with 1.7x–1.9x reward-to-risk</li>
+                  <li>2–10 trading day holding window</li>
                 </>
               )}
             </ul>
           </section>
 
-          {/* Pick Cards */}
           <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {activeList.map((pick) => {
               const pos = calcPosition(pick);
@@ -257,10 +301,15 @@ export default function ResearchPage() {
                       </div>
                       <div className="text-right">
                         <div className="text-base font-bold text-white tabular-nums">
-                          ₹{pick.cmp.toLocaleString("en-IN")}
+                          ₹{pick.cmp.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </div>
-                        <div className="text-xs font-semibold text-emerald-400 tabular-nums">
-                          +{pick.upsidePct}% Upside
+                        <div
+                          className={`text-xs font-semibold tabular-nums ${
+                            pick.upsidePct >= 0 ? "text-emerald-400" : "text-rose-400"
+                          }`}
+                        >
+                          {pick.upsidePct >= 0 ? "+" : ""}
+                          {pick.upsidePct}% Upside
                         </div>
                       </div>
                     </div>

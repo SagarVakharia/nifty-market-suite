@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Line } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
 import { DATES, STOCKS, type StockItem } from "@/lib/marketData";
@@ -9,6 +9,31 @@ import { DATES, STOCKS, type StockItem } from "@/lib/marketData";
 ensureChartsRegistered();
 
 type SortKey = "m1_desc" | "m1_asc" | "d1_desc" | "div_desc" | "name_asc";
+
+interface PulseQuote {
+  price: number;
+  change1D: number;
+  pct1D: number;
+  date: string;
+}
+
+interface PortfolioPayload {
+  stocks: StockItem[];
+  dates: string[];
+  liveCount: number;
+  totalCount: number;
+  source: "live" | "snapshot";
+  fetchedAt: string;
+  fx: { rate: number; source: string; updatedAt: string };
+  pulse: {
+    sp500: PulseQuote;
+    nasdaq: PulseQuote;
+    sti: PulseQuote;
+    dax: PulseQuote;
+    nifty: PulseQuote;
+    vix: { price: number; pct1D: number };
+  };
+}
 
 function fmtPct(v: number) {
   return `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
@@ -19,28 +44,80 @@ function fmtPrice(v: number) {
 }
 
 export default function PortfolioPage() {
+  const [stocks, setStocks] = useState<StockItem[]>(STOCKS);
+  const [dates, setDates] = useState<string[]>(DATES);
+  const [dataSource, setDataSource] = useState<"live" | "snapshot">("snapshot");
+  const [liveCount, setLiveCount] = useState<number>(0);
+  const [lastUpdated, setLastUpdated] = useState<string>("Loading live feed...");
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [activeSector, setActiveSector] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("m1_desc");
   const [moverMode, setMoverMode] = useState<"1m" | "1d">("1m");
-  const [usdInr, setUsdInr] = useState<{ rate: number; source: string }>({ rate: 92.9955, source: "snapshot" });
+  const [usdInr, setUsdInr] = useState<{ rate: number; source: string }>({
+    rate: 92.9955,
+    source: "snapshot",
+  });
+  const [pulse, setPulse] = useState<PortfolioPayload["pulse"]>({
+    sp500: { price: 7297.49, change1D: 114.71, pct1D: 1.6, date: "Snapshot" },
+    nasdaq: { price: 24129.5, change1D: 543.7, pct1D: 2.31, date: "Snapshot" },
+    sti: { price: 4995.23, change1D: 32.59, pct1D: 0.66, date: "Snapshot" },
+    dax: { price: 25441.24, change1D: 225.72, pct1D: 0.9, date: "Snapshot" },
+    nifty: { price: 25607.2, change1D: -277.0, pct1D: -1.07, date: "Snapshot" },
+    vix: { price: 16.55, pct1D: 0 },
+  });
 
-  useEffect(() => {
-    fetch("/api/fx")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.usdInr) setUsdInr({ rate: d.usdInr, source: d.source ?? "live" });
-      })
-      .catch(() => {});
+  const loadPortfolio = useCallback(async (force = false) => {
+    setRefreshing(true);
+    try {
+      const res = await fetch(`/api/portfolio${force ? "?refresh=1" : ""}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data: PortfolioPayload = await res.json();
+      if (Array.isArray(data.stocks) && data.stocks.length > 0) {
+        setStocks(data.stocks);
+      }
+      if (Array.isArray(data.dates) && data.dates.length >= 2) {
+        setDates(data.dates);
+      }
+      if (data.fx?.rate) {
+        setUsdInr({ rate: data.fx.rate, source: data.fx.source });
+      }
+      if (data.pulse) {
+        setPulse(data.pulse);
+      }
+      setDataSource(data.source);
+      setLiveCount(data.liveCount ?? 0);
+      setLastUpdated(
+        new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: true,
+        }).format(new Date(data.fetchedAt || Date.now())) + " IST"
+      );
+    } catch {
+      setLastUpdated("Snapshot fallback");
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
 
+  useEffect(() => {
+    loadPortfolio(false);
+    const id = setInterval(() => loadPortfolio(false), 60_000);
+    return () => clearInterval(id);
+  }, [loadPortfolio]);
+
   const sectors = useMemo(
-    () => ["All", ...Array.from(new Set(STOCKS.map((s) => s.sector)))],
-    []
+    () => ["All", ...Array.from(new Set(stocks.map((s) => s.sector)))],
+    [stocks]
   );
 
   const movers = useMemo(() => {
-    const sorted = [...STOCKS].sort((a, b) =>
+    const sorted = [...stocks].sort((a, b) =>
       moverMode === "1m" ? b.pct1M - a.pct1M : b.pct1D - a.pct1D
     );
     return {
@@ -49,11 +126,11 @@ export default function PortfolioPage() {
       topLoser: sorted[sorted.length - 1],
       runnerLoser: sorted[sorted.length - 2],
     };
-  }, [moverMode]);
+  }, [stocks, moverMode]);
 
   const filteredStocks = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    const list = STOCKS.filter((s) => {
+    const list = stocks.filter((s) => {
       const matchesSector = activeSector === "All" || s.sector === activeSector;
       const matchesSearch =
         !q ||
@@ -70,49 +147,79 @@ export default function PortfolioPage() {
       if (sortKey === "div_desc") return (b.divYield ?? -1) - (a.divYield ?? -1);
       return a.ticker.localeCompare(b.ticker);
     });
-  }, [activeSector, searchTerm, sortKey]);
+  }, [stocks, activeSector, searchTerm, sortKey]);
 
   const getMoverVal = (s: StockItem) => (moverMode === "1m" ? s.pct1M : s.pct1D);
 
+  const pulseCards = [
+    { flag: "🇺🇸", name: "S&P 500", data: pulse.sp500 },
+    { flag: "🇺🇸", name: "Nasdaq", data: pulse.nasdaq },
+    { flag: "🇸🇬", name: "STI (SGX)", data: pulse.sti },
+    { flag: "🇩🇪", name: "DAX", data: pulse.dax },
+  ];
+
   return (
     <div className="space-y-6">
+      {/* Live Status & Manual Refresh Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0b1220] border border-slate-800/90 rounded-xl px-3.5 py-2">
+        <div className="flex items-center gap-2.5 flex-wrap text-xs">
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold border ${
+              dataSource === "live"
+                ? "bg-emerald-950/60 text-emerald-400 border-emerald-500/40"
+                : "bg-amber-950/60 text-amber-300 border-amber-500/40"
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                dataSource === "live" ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
+              }`}
+            />
+            {dataSource === "live"
+              ? `Live Market Feed (${liveCount}/${stocks.length} stocks)`
+              : "Snapshot Fallback"}
+          </span>
+          <span className="text-slate-400 tabular-nums">
+            Updated: <strong className="text-slate-200">{lastUpdated}</strong> · Auto-refreshes every 60s
+          </span>
+        </div>
+
+        <button
+          type="button"
+          disabled={refreshing}
+          onClick={() => loadPortfolio(true)}
+          className="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition"
+        >
+          {refreshing ? "Refreshing..." : "Refresh Now"}
+        </button>
+      </div>
+
       {/* Compact Global Pulse & USD/INR Strip */}
       <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="bg-[#0b1220] rounded-xl border border-slate-800/90 p-3">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-            <span>🇺🇸 S&amp;P 500</span>
-            <span>Nov 27</span>
-          </div>
-          <div className="text-base font-bold text-white tabular-nums mt-1">7,297.49</div>
-          <div className="text-xs font-semibold text-emerald-400 tabular-nums">+1.60% (+114.71)</div>
-        </div>
-
-        <div className="bg-[#0b1220] rounded-xl border border-slate-800/90 p-3">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-            <span>🇺🇸 Nasdaq</span>
-            <span>Nov 27</span>
-          </div>
-          <div className="text-base font-bold text-white tabular-nums mt-1">24,129.50</div>
-          <div className="text-xs font-semibold text-emerald-400 tabular-nums">+2.31% (+543.70)</div>
-        </div>
-
-        <div className="bg-[#0b1220] rounded-xl border border-slate-800/90 p-3">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-            <span>🇸🇬 STI (SGX)</span>
-            <span>Nov 27</span>
-          </div>
-          <div className="text-base font-bold text-white tabular-nums mt-1">4,995.23</div>
-          <div className="text-xs font-semibold text-emerald-400 tabular-nums">+0.66% (+32.59)</div>
-        </div>
-
-        <div className="bg-[#0b1220] rounded-xl border border-slate-800/90 p-3">
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
-            <span>🇩🇪 DAX</span>
-            <span>Nov 27</span>
-          </div>
-          <div className="text-base font-bold text-white tabular-nums mt-1">25,441.24</div>
-          <div className="text-xs font-semibold text-emerald-400 tabular-nums">+0.90% (+225.72)</div>
-        </div>
+        {pulseCards.map((c) => {
+          const up = c.data.pct1D >= 0;
+          return (
+            <div key={c.name} className="bg-[#0b1220] rounded-xl border border-slate-800/90 p-3">
+              <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+                <span>
+                  {c.flag} {c.name}
+                </span>
+                <span>{c.data.date}</span>
+              </div>
+              <div className="text-base font-bold text-white tabular-nums mt-1">
+                {c.data.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div
+                className={`text-xs font-semibold tabular-nums ${
+                  up ? "text-emerald-400" : "text-rose-400"
+                }`}
+              >
+                {fmtPct(c.data.pct1D)} ({c.data.change1D >= 0 ? "+" : ""}
+                {c.data.change1D.toFixed(2)})
+              </div>
+            </div>
+          );
+        })}
 
         <div className="bg-[#0b1220] rounded-xl border border-slate-800/90 p-3">
           <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
@@ -120,7 +227,9 @@ export default function PortfolioPage() {
             <span className="capitalize">{usdInr.source}</span>
           </div>
           <div className="text-base font-bold text-white tabular-nums mt-1">₹{usdInr.rate.toFixed(2)}</div>
-          <div className="text-xs font-semibold text-rose-400 tabular-nums">+0.59% vs Nov 26</div>
+          <div className="text-xs font-semibold text-slate-400 tabular-nums">
+            1 INR = ${(1 / usdInr.rate).toFixed(4)}
+          </div>
         </div>
 
         <Link
@@ -128,11 +237,19 @@ export default function PortfolioPage() {
           className="text-left bg-indigo-950/50 hover:bg-indigo-950/80 rounded-xl border border-indigo-500/40 p-3 transition"
         >
           <div className="flex items-center justify-between text-[11px] font-semibold text-indigo-300">
-            <span>🇮🇳 Nifty Mon Open</span>
-            <span>Signal →</span>
+            <span>🇮🇳 Nifty 50</span>
+            <span>BTST →</span>
           </div>
-          <div className="text-base font-bold text-white tabular-nums mt-1">Gap-Up Bias</div>
-          <div className="text-xs font-semibold text-emerald-400 tabular-nums">GIFT Nifty +175.7 pts</div>
+          <div className="text-base font-bold text-white tabular-nums mt-1">
+            {pulse.nifty.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+          <div
+            className={`text-xs font-semibold tabular-nums ${
+              pulse.nifty.pct1D >= 0 ? "text-emerald-400" : "text-rose-400"
+            }`}
+          >
+            {fmtPct(pulse.nifty.pct1D)} · VIX {pulse.vix.price.toFixed(2)}
+          </div>
         </Link>
       </section>
 
@@ -164,7 +281,7 @@ export default function PortfolioPage() {
                     : "text-slate-400 hover:text-white"
                 }`}
               >
-                1-Day (Nov 27)
+                1-Day ({dates.at(-1) ?? "Latest"})
               </button>
             </div>
           </div>
@@ -258,9 +375,9 @@ export default function PortfolioPage() {
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl font-bold text-white">Portfolio Holdings ({STOCKS.length} Stocks)</h2>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-950/60 text-amber-300 border border-amber-500/30">
-              Weekend Snapshot · Nov 27–29, 2026
+            <h2 className="text-xl font-bold text-white">Portfolio Holdings ({stocks.length} Stocks)</h2>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-950/70 text-indigo-300 border border-indigo-500/30">
+              1M Series · Through {dates.at(-1) ?? "Latest"}
             </span>
           </div>
 
@@ -318,6 +435,10 @@ export default function PortfolioPage() {
               const up1D = s.pct1D >= 0;
               const stroke = up1M ? "#10b981" : "#fb7185";
               const fill = up1M ? "rgba(16, 185, 129, 0.12)" : "rgba(251, 113, 133, 0.12)";
+              const chartLabels =
+                s.series.length === dates.length
+                  ? dates
+                  : s.series.map((_, i) => dates[i] ?? `D${i + 1}`);
 
               return (
                 <article
@@ -370,7 +491,7 @@ export default function PortfolioPage() {
                     <div className="relative h-24 mt-3">
                       <Line
                         data={{
-                          labels: DATES,
+                          labels: chartLabels,
                           datasets: [
                             {
                               data: s.series,

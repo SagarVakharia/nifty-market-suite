@@ -7,35 +7,50 @@ import { GIFT_NIFTY_SERIES } from "@/lib/marketData";
 
 ensureChartsRegistered();
 
-const DEFAULT_OVERRIDES = {
-  giftNifty: 25875,
-  spPct: 1.60,
-  indiaVix: 16.55,
-  usdInr: 92.21,
+interface LiveCues {
+  giftNifty: number;
+  spPct: number;
+  indiaVix: number;
+  usdInr: number;
+  baseNifty: number;
+}
+
+const FALLBACK_CUES: LiveCues = {
+  giftNifty: 25660,
+  spPct: 0,
+  indiaVix: 14.16,
+  usdInr: 92.99,
+  baseNifty: 25660.25,
 };
 
-const DEC_FUTURES = 25699.30;
-
 export default function BtstPage() {
-  const [cues, setCues] = useState(DEFAULT_OVERRIDES);
+  const [liveDefaults, setLiveDefaults] = useState<LiveCues>(FALLBACK_CUES);
+  const [cues, setCues] = useState<LiveCues>(FALLBACK_CUES);
+  const [userEdited, setUserEdited] = useState(false);
   const [pollIntervalSec, setPollIntervalSec] = useState(30);
   const [countdown, setCountdown] = useState(30);
   const [paused, setPaused] = useState(false);
-  const [liveFxRate, setLiveFxRate] = useState(92.2136);
-  const [fxTimestamp, setFxTimestamp] = useState("09:56 pm");
+  const [liveMeta, setLiveMeta] = useState({
+    niftyPrice: 25660.25,
+    niftyPct: 0,
+    vixPrice: 14.16,
+    fxRate: 92.99,
+    fxTime: "Loading...",
+    source: "snapshot" as "live" | "snapshot",
+  });
   const [prediction, setPrediction] = useState<{
     score: number;
     gap: number;
     signal: string;
   }>({
-    score: 67,
-    gap: 175.7,
-    signal: "BTST LONG · CAUTIOUS BULLISH",
+    score: 23,
+    gap: 0,
+    signal: "MILD LONG / SCALP ONLY",
   });
   const [alertStatus, setAlertStatus] = useState<string | null>(null);
   const [sendingAlert, setSendingAlert] = useState(false);
 
-  const fetchPrediction = useCallback(async (inputs: typeof DEFAULT_OVERRIDES) => {
+  const fetchPrediction = useCallback(async (inputs: LiveCues) => {
     try {
       const res = await fetch("/api/predict/btst", {
         method: "POST",
@@ -49,33 +64,68 @@ export default function BtstPage() {
         }
       }
     } catch {
-      // keep existing state on transient error
+      // keep existing state
     }
   }, []);
 
-  const refreshLive = useCallback(async () => {
-    try {
-      const res = await fetch("/api/fx");
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data.usdInr === "number") {
-          setLiveFxRate(data.usdInr);
-          setFxTimestamp(
-            new Intl.DateTimeFormat("en-IN", {
-              timeZone: "Asia/Kolkata",
-              hour: "2-digit",
-              minute: "2-digit",
-              hour12: true,
-            }).format(new Date())
-          );
+  const refreshLive = useCallback(
+    async (force = false) => {
+      try {
+        const res = await fetch(`/api/market/live${force ? "?refresh=1" : ""}`, {
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const niftyPrice = data?.indices?.nifty?.price ?? 25660.25;
+          const niftyPct = data?.indices?.nifty?.pct1D ?? 0;
+          const vixPrice = data?.indices?.vix?.price ?? 14.16;
+          const spPct = data?.indices?.sp500?.pct1D ?? 0;
+          const fxRate = data?.fx?.rate ?? 92.99;
+
+          const synced: LiveCues = {
+            giftNifty: Math.round(niftyPrice),
+            spPct: +spPct.toFixed(2),
+            indiaVix: +vixPrice.toFixed(2),
+            usdInr: +fxRate.toFixed(2),
+            baseNifty: +niftyPrice.toFixed(2),
+          };
+
+          setLiveDefaults(synced);
+          setLiveMeta({
+            niftyPrice,
+            niftyPct,
+            vixPrice,
+            fxRate,
+            fxTime:
+              new Intl.DateTimeFormat("en-IN", {
+                timeZone: "Asia/Kolkata",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hour12: true,
+              }).format(new Date()) + " IST",
+            source: data.source ?? "live",
+          });
+
+          if (!userEdited) {
+            setCues(synced);
+            await fetchPrediction(synced);
+          } else {
+            await fetchPrediction(cues);
+          }
         }
+      } catch {
+        await fetchPrediction(cues);
       }
-    } catch {
-      // fallback silently
-    }
-    await fetchPrediction(cues);
-    setCountdown(pollIntervalSec);
-  }, [cues, fetchPrediction, pollIntervalSec]);
+      setCountdown(pollIntervalSec);
+    },
+    [cues, fetchPrediction, pollIntervalSec, userEdited]
+  );
+
+  useEffect(() => {
+    refreshLive(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -89,7 +139,7 @@ export default function BtstPage() {
     const id = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
-          refreshLive();
+          refreshLive(true);
           return pollIntervalSec;
         }
         return prev - 1;
@@ -99,12 +149,11 @@ export default function BtstPage() {
   }, [paused, pollIntervalSec, refreshLive]);
 
   const impliedGapPct = useMemo(
-    () => (prediction.gap / DEC_FUTURES) * 100,
-    [prediction.gap]
+    () => (cues.baseNifty > 0 ? (prediction.gap / cues.baseNifty) * 100 : 0),
+    [prediction.gap, cues.baseNifty]
   );
 
   const meterFillPct = useMemo(() => {
-    // Map gap [-100 .. +250] to [5% .. 95%]
     const clamped = Math.max(-100, Math.min(250, prediction.gap));
     return Math.round(((clamped + 100) / 350) * 100);
   }, [prediction.gap]);
@@ -113,7 +162,7 @@ export default function BtstPage() {
     setSendingAlert(true);
     setAlertStatus(null);
     try {
-      const msg = `BTST Signal: ${prediction.signal} | Score: ${prediction.score >= 0 ? "+" : ""}${prediction.score}/100 | GIFT Nifty: ${cues.giftNifty} (Gap ${prediction.gap >= 0 ? "+" : ""}${prediction.gap.toFixed(1)} pts)`;
+      const msg = `BTST Signal: ${prediction.signal} | Score: ${prediction.score >= 0 ? "+" : ""}${prediction.score}/100 | Nifty Spot: ${cues.baseNifty} | GIFT Nifty: ${cues.giftNifty} (Gap ${prediction.gap >= 0 ? "+" : ""}${prediction.gap.toFixed(1)} pts)`;
       const res = await fetch("/api/alerts/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -131,6 +180,12 @@ export default function BtstPage() {
       setSendingAlert(false);
     }
   };
+
+  const entryLow = Math.round(cues.baseNifty - 45);
+  const entryHigh = Math.round(cues.baseNifty + 15);
+  const targetLow = Math.round(cues.baseNifty + 145);
+  const targetHigh = Math.max(targetLow + 50, Math.round(cues.giftNifty + 120));
+  const stopLoss = Math.round(cues.baseNifty - 110);
 
   return (
     <div className="space-y-5">
@@ -155,12 +210,14 @@ export default function BtstPage() {
         </div>
 
         <p className="text-xs text-slate-400 tabular-nums">
-          FX Feed:{" "}
+          Feed:{" "}
           <span className="text-emerald-400 font-medium">
-            Live USD/INR ₹{liveFxRate.toFixed(4)} ({fxTimestamp})
+            Nifty 50 {liveMeta.niftyPrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (
+            {liveMeta.niftyPct >= 0 ? "+" : ""}
+            {liveMeta.niftyPct.toFixed(2)}%) · VIX {liveMeta.vixPrice.toFixed(2)} · USD/INR ₹
+            {liveMeta.fxRate.toFixed(4)}
           </span>{" "}
-          · Index &amp; FII/DII Baseline:{" "}
-          <span className="text-amber-400 font-medium">Nov 27–29, 2026 Snapshot</span>
+          · Updated: <span className="text-slate-200">{liveMeta.fxTime}</span>
         </p>
 
         {/* Poll Control Bar */}
@@ -190,7 +247,7 @@ export default function BtstPage() {
           </button>
           <button
             type="button"
-            onClick={refreshLive}
+            onClick={() => refreshLive(true)}
             className="px-3.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition"
           >
             Refresh Now
@@ -206,7 +263,7 @@ export default function BtstPage() {
               Nifty 50 BTST Position Engine
             </div>
             <h3 className="text-xl font-bold text-white mt-0.5">
-              Buy Today, Sell Tomorrow (Mon, Nov 30 Open)
+              Buy Today, Sell Tomorrow (Live Model)
             </h3>
           </div>
           <span className="inline-flex items-center px-3 py-1 rounded-lg text-xs font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 self-start sm:self-auto">
@@ -234,46 +291,55 @@ export default function BtstPage() {
 
           <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
             <div className="text-xs text-slate-400">Entry / Support</div>
-            <div className="text-2xl font-bold text-white tabular-nums mt-1">25,580–25,615</div>
+            <div className="text-2xl font-bold text-white tabular-nums mt-1">
+              {entryLow.toLocaleString("en-IN")}–{entryHigh.toLocaleString("en-IN")}
+            </div>
           </div>
 
           <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
             <div className="text-xs text-slate-400">Target Zone</div>
             <div className="text-2xl font-bold text-emerald-400 tabular-nums mt-1">
-              25,753 → 25,875
+              {targetLow.toLocaleString("en-IN")} → {targetHigh.toLocaleString("en-IN")}
             </div>
           </div>
 
           <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
             <div className="text-xs text-slate-400">Stop-Loss</div>
-            <div className="text-2xl font-bold text-rose-400 tabular-nums mt-1">25,540</div>
+            <div className="text-2xl font-bold text-rose-400 tabular-nums mt-1">
+              {stopLoss.toLocaleString("en-IN")}
+            </div>
           </div>
         </div>
 
         {/* Rationale Callout */}
         <div className="bg-[#060a14] border border-slate-800/90 rounded-xl p-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
-          <strong className="text-white">Why BTST Long has the edge:</strong> GIFT Nifty (
-          {cues.giftNifty.toLocaleString("en-IN")}) implies a{" "}
-          <span className="text-emerald-400 font-semibold">
+          <strong className="text-white">Live Model Context:</strong> Comparing GIFT Nifty (
+          {cues.giftNifty.toLocaleString("en-IN")}) against live Nifty 50 spot (
+          {cues.baseNifty.toLocaleString("en-IN")}) implies a{" "}
+          <span className={prediction.gap >= 0 ? "text-emerald-400 font-semibold" : "text-rose-400 font-semibold"}>
             {prediction.gap >= 0 ? "+" : ""}
             {prediction.gap.toFixed(1)} pt
           </span>{" "}
-          move vs Dec Nifty Futures (25,699.30), backed by 19 straight sessions of FII cash buying (+₹1,634 Cr on Nov 27), FII short-covering in index futures (-4,403 contracts), and strong US/EU closes (Nasdaq +2.31%, DAX +0.90%).{" "}
-          <strong className="text-white">Risk management:</strong> Price sits below 5/10/20-DMA (25,669–25,796) ahead of the Dec 2–4 RBI MPC meeting, so book partial gains near 25,795 and keep a strict stop below 25,540 (50-DMA: 25,586).
+          move, weighted with live US S&amp;P 500 ({cues.spPct >= 0 ? "+" : ""}
+          {cues.spPct.toFixed(2)}%), India VIX ({cues.indiaVix.toFixed(2)}), and USD/INR (₹
+          {cues.usdInr.toFixed(2)}). Use the override inputs below if GIFT Nifty moves after-hours.
         </div>
 
         {/* Live Cue Override */}
         <div className="bg-[#060a14] border border-slate-800/90 rounded-xl p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-200">
-              Live Cue Override (Update if GIFT Nifty / Global Futures move)
+              Live Cue Override (Auto-synced from /api/market/live; edit GIFT Nifty if needed)
             </span>
             <button
               type="button"
-              onClick={() => setCues(DEFAULT_OVERRIDES)}
+              onClick={() => {
+                setUserEdited(false);
+                setCues(liveDefaults);
+              }}
               className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
             >
-              Reset
+              Sync to Live
             </button>
           </div>
 
@@ -293,6 +359,7 @@ export default function BtstPage() {
                   onChange={(e) => {
                     const num = parseFloat(e.target.value);
                     if (!Number.isNaN(num)) {
+                      setUserEdited(true);
                       setCues((prev) => ({ ...prev, [field.key]: num }));
                     }
                   }}
@@ -304,7 +371,8 @@ export default function BtstPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
             <span className="text-[11px] text-slate-500">
-              Powered by <code className="text-slate-300">POST /api/predict/btst</code> &amp;{" "}
+              Powered by <code className="text-slate-300">GET /api/market/live</code>,{" "}
+              <code className="text-slate-300">POST /api/predict/btst</code> &amp;{" "}
               <code className="text-slate-300">POST /api/alerts/send</code>
             </span>
             <div className="flex items-center gap-3">
@@ -327,7 +395,7 @@ export default function BtstPage() {
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
-              GIFT NIFTY (NSE IX)
+              GIFT NIFTY / SPOT REFERENCE
             </div>
             <div className="flex items-baseline gap-3 mt-1 flex-wrap">
               <span className="text-3xl font-bold text-white tabular-nums">
@@ -336,8 +404,8 @@ export default function BtstPage() {
                   maximumFractionDigits: 2,
                 })}
               </span>
-              <span className="text-xs font-semibold text-rose-400 tabular-nums">
-                -120.50 (-0.46% vs prev)
+              <span className="text-xs font-medium text-slate-400 tabular-nums">
+                Spot Nifty: {cues.baseNifty.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
               </span>
             </div>
           </div>
