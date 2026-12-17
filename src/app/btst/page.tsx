@@ -1,0 +1,413 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Line } from "react-chartjs-2";
+import { ensureChartsRegistered } from "@/components/ChartRegistry";
+import { GIFT_NIFTY_SERIES } from "@/lib/marketData";
+
+ensureChartsRegistered();
+
+const DEFAULT_OVERRIDES = {
+  giftNifty: 25875,
+  spPct: 1.60,
+  indiaVix: 16.55,
+  usdInr: 92.21,
+};
+
+const DEC_FUTURES = 25699.30;
+
+export default function BtstPage() {
+  const [cues, setCues] = useState(DEFAULT_OVERRIDES);
+  const [pollIntervalSec, setPollIntervalSec] = useState(30);
+  const [countdown, setCountdown] = useState(30);
+  const [paused, setPaused] = useState(false);
+  const [liveFxRate, setLiveFxRate] = useState(92.2136);
+  const [fxTimestamp, setFxTimestamp] = useState("09:56 pm");
+  const [prediction, setPrediction] = useState<{
+    score: number;
+    gap: number;
+    signal: string;
+  }>({
+    score: 67,
+    gap: 175.7,
+    signal: "BTST LONG · CAUTIOUS BULLISH",
+  });
+  const [alertStatus, setAlertStatus] = useState<string | null>(null);
+  const [sendingAlert, setSendingAlert] = useState(false);
+
+  const fetchPrediction = useCallback(async (inputs: typeof DEFAULT_OVERRIDES) => {
+    try {
+      const res = await fetch("/api/predict/btst", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(inputs),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.score === "number") {
+          setPrediction(data);
+        }
+      }
+    } catch {
+      // keep existing state on transient error
+    }
+  }, []);
+
+  const refreshLive = useCallback(async () => {
+    try {
+      const res = await fetch("/api/fx");
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.usdInr === "number") {
+          setLiveFxRate(data.usdInr);
+          setFxTimestamp(
+            new Intl.DateTimeFormat("en-IN", {
+              timeZone: "Asia/Kolkata",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: true,
+            }).format(new Date())
+          );
+        }
+      }
+    } catch {
+      // fallback silently
+    }
+    await fetchPrediction(cues);
+    setCountdown(pollIntervalSec);
+  }, [cues, fetchPrediction, pollIntervalSec]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchPrediction(cues);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [cues, fetchPrediction]);
+
+  useEffect(() => {
+    if (paused) return;
+    const id = setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          refreshLive();
+          return pollIntervalSec;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [paused, pollIntervalSec, refreshLive]);
+
+  const impliedGapPct = useMemo(
+    () => (prediction.gap / DEC_FUTURES) * 100,
+    [prediction.gap]
+  );
+
+  const meterFillPct = useMemo(() => {
+    // Map gap [-100 .. +250] to [5% .. 95%]
+    const clamped = Math.max(-100, Math.min(250, prediction.gap));
+    return Math.round(((clamped + 100) / 350) * 100);
+  }, [prediction.gap]);
+
+  const sendBtstAlert = async () => {
+    setSendingAlert(true);
+    setAlertStatus(null);
+    try {
+      const msg = `BTST Signal: ${prediction.signal} | Score: ${prediction.score >= 0 ? "+" : ""}${prediction.score}/100 | GIFT Nifty: ${cues.giftNifty} (Gap ${prediction.gap >= 0 ? "+" : ""}${prediction.gap.toFixed(1)} pts)`;
+      const res = await fetch("/api/alerts/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAlertStatus("Alert dispatched via Twilio.");
+      } else {
+        setAlertStatus(data.error || "Unable to send alert.");
+      }
+    } catch {
+      setAlertStatus("Failed to call /api/alerts/send.");
+    } finally {
+      setSendingAlert(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Command Center Header */}
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-2xl font-bold text-white">Nifty 50 BTST &amp; GIFT Nifty Command Center</h2>
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+              paused
+                ? "bg-amber-950/60 text-amber-300 border-amber-500/40"
+                : "bg-emerald-950/60 text-emerald-400 border-emerald-500/40"
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                paused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"
+              }`}
+            />
+            {paused ? "Auto-Refresh Paused" : "Live Auto-Refresh Active"}
+          </span>
+        </div>
+
+        <p className="text-xs text-slate-400 tabular-nums">
+          FX Feed:{" "}
+          <span className="text-emerald-400 font-medium">
+            Live USD/INR ₹{liveFxRate.toFixed(4)} ({fxTimestamp})
+          </span>{" "}
+          · Index &amp; FII/DII Baseline:{" "}
+          <span className="text-amber-400 font-medium">Nov 27–29, 2026 Snapshot</span>
+        </p>
+
+        {/* Poll Control Bar */}
+        <div className="flex flex-wrap items-center gap-2 bg-[#0b1220] border border-slate-800/90 rounded-xl px-3 py-2 w-fit">
+          <span className="text-xs text-slate-300 tabular-nums px-1">
+            Next poll: <strong className="text-white">{paused ? "Paused" : `${countdown}s`}</strong>
+          </span>
+          <select
+            value={pollIntervalSec}
+            onChange={(e) => {
+              const sec = Number(e.target.value);
+              setPollIntervalSec(sec);
+              setCountdown(sec);
+            }}
+            className="bg-[#060a14] border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value={15}>Every 15s</option>
+            <option value={30}>Every 30s</option>
+            <option value={60}>Every 60s</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            className="px-3 py-1 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+          >
+            {paused ? "Resume" : "Pause"}
+          </button>
+          <button
+            type="button"
+            onClick={refreshLive}
+            className="px-3.5 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition"
+          >
+            Refresh Now
+          </button>
+        </div>
+      </section>
+
+      {/* Nifty 50 BTST Position Engine Card */}
+      <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-5 space-y-5 shadow-xl shadow-black/25">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-400">
+              Nifty 50 BTST Position Engine
+            </div>
+            <h3 className="text-xl font-bold text-white mt-0.5">
+              Buy Today, Sell Tomorrow (Mon, Nov 30 Open)
+            </h3>
+          </div>
+          <span className="inline-flex items-center px-3 py-1 rounded-lg text-xs font-bold bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 self-start sm:self-auto">
+            {prediction.signal}
+          </span>
+        </div>
+
+        {/* 4 KPI Boxes */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
+            <div className="text-xs text-slate-400">Composite Score</div>
+            <div
+              className={`text-2xl font-bold tabular-nums mt-1 ${
+                prediction.score >= 10
+                  ? "text-emerald-400"
+                  : prediction.score > -25
+                  ? "text-amber-300"
+                  : "text-rose-400"
+              }`}
+            >
+              {prediction.score >= 0 ? "+" : ""}
+              {prediction.score} / 100
+            </div>
+          </div>
+
+          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
+            <div className="text-xs text-slate-400">Entry / Support</div>
+            <div className="text-2xl font-bold text-white tabular-nums mt-1">25,580–25,615</div>
+          </div>
+
+          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
+            <div className="text-xs text-slate-400">Target Zone</div>
+            <div className="text-2xl font-bold text-emerald-400 tabular-nums mt-1">
+              25,753 → 25,875
+            </div>
+          </div>
+
+          <div className="bg-[#060a14] border border-slate-800 rounded-xl p-3.5">
+            <div className="text-xs text-slate-400">Stop-Loss</div>
+            <div className="text-2xl font-bold text-rose-400 tabular-nums mt-1">25,540</div>
+          </div>
+        </div>
+
+        {/* Rationale Callout */}
+        <div className="bg-[#060a14] border border-slate-800/90 rounded-xl p-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
+          <strong className="text-white">Why BTST Long has the edge:</strong> GIFT Nifty (
+          {cues.giftNifty.toLocaleString("en-IN")}) implies a{" "}
+          <span className="text-emerald-400 font-semibold">
+            {prediction.gap >= 0 ? "+" : ""}
+            {prediction.gap.toFixed(1)} pt
+          </span>{" "}
+          move vs Dec Nifty Futures (25,699.30), backed by 19 straight sessions of FII cash buying (+₹1,634 Cr on Nov 27), FII short-covering in index futures (-4,403 contracts), and strong US/EU closes (Nasdaq +2.31%, DAX +0.90%).{" "}
+          <strong className="text-white">Risk management:</strong> Price sits below 5/10/20-DMA (25,669–25,796) ahead of the Dec 2–4 RBI MPC meeting, so book partial gains near 25,795 and keep a strict stop below 25,540 (50-DMA: 25,586).
+        </div>
+
+        {/* Live Cue Override */}
+        <div className="bg-[#060a14] border border-slate-800/90 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-200">
+              Live Cue Override (Update if GIFT Nifty / Global Futures move)
+            </span>
+            <button
+              type="button"
+              onClick={() => setCues(DEFAULT_OVERRIDES)}
+              className="text-xs font-medium text-indigo-400 hover:text-indigo-300"
+            >
+              Reset
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[
+              { key: "giftNifty" as const, label: "GIFT Nifty", step: 5 },
+              { key: "spPct" as const, label: "US S&P %", step: 0.1 },
+              { key: "indiaVix" as const, label: "India VIX", step: 0.1 },
+              { key: "usdInr" as const, label: "USD / INR (₹)", step: 0.05 },
+            ].map((field) => (
+              <label key={field.key} className="block text-xs">
+                <span className="text-slate-400 block mb-1">{field.label}</span>
+                <input
+                  type="number"
+                  step={field.step}
+                  value={cues[field.key]}
+                  onChange={(e) => {
+                    const num = parseFloat(e.target.value);
+                    if (!Number.isNaN(num)) {
+                      setCues((prev) => ({ ...prev, [field.key]: num }));
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0b1220] border border-slate-700/80 text-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </label>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+            <span className="text-[11px] text-slate-500">
+              Powered by <code className="text-slate-300">POST /api/predict/btst</code> &amp;{" "}
+              <code className="text-slate-300">POST /api/alerts/send</code>
+            </span>
+            <div className="flex items-center gap-3">
+              {alertStatus && <span className="text-xs text-amber-300">{alertStatus}</span>}
+              <button
+                type="button"
+                disabled={sendingAlert}
+                onClick={sendBtstAlert}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 border border-slate-700 transition"
+              >
+                {sendingAlert ? "Sending..." : "Send BTST Alert"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* GIFT Nifty Card */}
+      <section className="bg-[#0b1220] rounded-2xl border border-slate-800/90 p-5 space-y-4 shadow-xl shadow-black/25">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-400">
+              GIFT NIFTY (NSE IX)
+            </div>
+            <div className="flex items-baseline gap-3 mt-1 flex-wrap">
+              <span className="text-3xl font-bold text-white tabular-nums">
+                {cues.giftNifty.toLocaleString("en-IN", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </span>
+              <span className="text-xs font-semibold text-rose-400 tabular-nums">
+                -120.50 (-0.46% vs prev)
+              </span>
+            </div>
+          </div>
+
+          <div className="sm:text-right">
+            <div className="text-xs text-slate-400">Implied Nifty Gap</div>
+            <div
+              className={`text-lg font-bold tabular-nums ${
+                prediction.gap >= 0 ? "text-emerald-400" : "text-rose-400"
+              }`}
+            >
+              {prediction.gap >= 0 ? "+" : ""}
+              {prediction.gap.toFixed(2)} pts ({impliedGapPct >= 0 ? "+" : ""}
+              {impliedGapPct.toFixed(2)}%)
+            </div>
+          </div>
+        </div>
+
+        {/* Gap Meter */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-medium text-slate-400">
+            <span>Gap Down (&lt;-50)</span>
+            <span>Flat (-50..+50)</span>
+            <span>Mod Gap-Up (+50..+150)</span>
+            <span className="text-emerald-400 font-semibold">Strong (&gt;+150)</span>
+          </div>
+          <div className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-300"
+              style={{ width: `${meterFillPct}%` }}
+            />
+          </div>
+        </div>
+
+        {/* GIFT Nifty Chart */}
+        <div className="relative h-52 pt-2">
+          <Line
+            data={{
+              labels: GIFT_NIFTY_SERIES.labels,
+              datasets: [
+                {
+                  data: [...GIFT_NIFTY_SERIES.values.slice(0, -1), cues.giftNifty],
+                  borderColor: "#f59e0b",
+                  backgroundColor: "rgba(245, 158, 11, 0.12)",
+                  borderWidth: 2,
+                  fill: true,
+                  tension: 0.3,
+                  pointRadius: 3,
+                  pointBackgroundColor: "#fbbf24",
+                },
+              ],
+            }}
+            options={{
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: {
+                  ticks: { font: { size: 11 }, color: "#64748b" },
+                  grid: { color: "rgba(30, 41, 59, 0.35)" },
+                },
+                y: {
+                  ticks: { maxTicksLimit: 5, font: { size: 11 }, color: "#64748b" },
+                  grid: { color: "rgba(30, 41, 59, 0.55)" },
+                },
+              },
+            }}
+          />
+        </div>
+      </section>
+    </div>
+  );
+}

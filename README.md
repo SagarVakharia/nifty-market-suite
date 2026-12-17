@@ -1,0 +1,122 @@
+# Nifty & Portfolio Suite (Next.js App Router + Node.js)
+
+Multi-route stock portfolio, global markets, GIFT Nifty, BTST signal engine, daily research, and sector breakdown dashboard built with Next.js 15, React 19, TypeScript, and Tailwind CSS.
+
+## Prerequisites
+
+- **Node.js** (v18+ or v20+ recommended) and **npm**
+
+## Run Locally (Step-by-Step)
+
+### 1. Navigate to the project folder
+
+```powershell
+cd C:\Users\sagar\coding\nifty-market-suite
+```
+
+### 2. Create your local environment file
+
+**PowerShell:**
+```powershell
+Copy-Item .env.example .env.local
+```
+
+**Git Bash / macOS / Linux:**
+```bash
+cp .env.example .env.local
+```
+
+#### Environment Variables (`.env.local`)
+- `FX_API_URL` — Upstream USD/INR endpoint (defaults to `https://open.er-api.com/v6/latest/USD`)
+- `RATE_LIMIT_PUBLIC_RPM` — Requests/min limit for `/api/fx` (default `30`)
+- `RATE_LIMIT_COMPUTE_RPM` — Requests/min limit for `/api/predict/btst` (default `20`)
+- `RATE_LIMIT_ALERT_RPM` — Requests/min limit for `/api/alerts/send` (default `5`)
+- **Optional Twilio SMS/WhatsApp Alerts** (keep server-side only; never prefix with `NEXT_PUBLIC_`):
+  - `TWILIO_ACCOUNT_SID`
+  - `TWILIO_AUTH_TOKEN`
+  - `TWILIO_FROM`
+  - `ALERT_TO_NUMBER`
+
+### 3. Install dependencies
+
+```powershell
+npm install
+```
+
+> **Windows PowerShell note:** If PowerShell blocks `npm` with `npm.ps1 cannot be loaded because running scripts is disabled on this system`, either:
+> - Run `npm.cmd` instead (`npm.cmd install`, `npm.cmd run dev`), **or**
+> - Switch the terminal profile to Command Prompt (`cmd`), **or**
+> - Enable local scripts for your Windows user once:
+>   ```powershell
+>   Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+>   ```
+
+### 4. Start the development server
+
+```powershell
+npm run dev
+```
+
+Once Next.js prints `Ready`, open [http://localhost:3000](http://localhost:3000) in your browser.
+
+Press `Ctrl + C` in the terminal to stop the server.
+
+### 5. Production build (optional)
+
+```powershell
+npm run build
+npm run start
+```
+
+## App Routes
+
+- `/` — Portfolio Holdings Dashboard (12 stocks from `src/lib/marketData.ts`)
+- `/global` — Global Markets (S&P 500, Germany DAX, Singapore STI) & USD/INR
+- `/btst` — Nifty 50 BTST Position Engine & GIFT Nifty view
+- `/research` — Daily Stock Research (Long-Term Picks & Swing Trade Setups)
+- `/sectors` — Portfolio Sector Mix Breakdown
+
+## Node.js API Endpoints
+
+- `GET /api/fx` — Live USD/INR feed with rate limiting & snapshot fallback
+- `POST /api/predict/btst` — Schema-validated BTST score & signal calculator (`giftNifty`, `spPct`, `indiaVix`, `usdInr`)
+- `POST /api/alerts/send` — Optional Twilio SMS/WhatsApp alert sender (requires Twilio env vars)
+- `GET /api/health` — Server health check
+
+## Updating Portfolio Data
+
+Edit `STOCKS` inside [`src/lib/marketData.ts`](src/lib/marketData.ts) to update tickers, prices, previous close, 1M %, P/E, or dividend yield.
+
+## Project Structure
+
+```text
+nifty-market-suite/
+├── .env.example
+├── .env.local              # Created locally (not committed)
+├── next.config.mjs
+├── package.json
+├── postcss.config.mjs
+├── tailwind.config.ts
+├── tsconfig.json
+└── src/
+    ├── middleware.ts
+    ├── app/
+    │   ├── globals.css
+    │   ├── layout.tsx
+    │   ├── page.tsx        # /
+    │   ├── btst/page.tsx   # /btst
+    │   ├── global/page.tsx # /global
+    │   ├── research/page.tsx # /research
+    │   ├── sectors/page.tsx  # /sectors
+    │   └── api/
+    │       ├── alerts/send/route.ts
+    │       ├── fx/route.ts
+    │       ├── health/route.ts
+    │       └── predict/btst/route.ts
+    ├── components/
+    │   └── Nav.tsx
+    └── lib/
+        ├── marketData.ts
+        ├── rateLimit.ts
+        └── validation.ts
+```

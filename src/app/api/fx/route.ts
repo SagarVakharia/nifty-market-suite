@@ -1,0 +1,23 @@
+import { NextRequest, NextResponse } from "next/server";
+import { checkRateLimit } from "@/lib/rateLimit";
+
+export async function GET(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const rpm = Number(process.env.RATE_LIMIT_PUBLIC_RPM ?? 30);
+  const limit = checkRateLimit(ip, Number.isFinite(rpm) ? rpm : 30);
+  if (!limit.allowed) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
+  }
+  try {
+    const url = process.env.FX_API_URL || "https://open.er-api.com/v6/latest/USD";
+    const res = await fetch(url, { next: { revalidate: 30 } });
+    if (!res.ok) throw new Error("Upstream FX error");
+    const data = await res.json();
+    const inr = Number(data?.rates?.INR);
+    if (!Number.isFinite(inr) || inr < 50 || inr > 150) throw new Error("Invalid FX rate");
+    return NextResponse.json({ usdInr: inr, source: "live", updatedAt: new Date().toISOString() });
+  } catch (err) {
+    console.error("[FX API Error]", err);
+    return NextResponse.json({ usdInr: 92.9955, source: "snapshot", updatedAt: "2026-11-29T00:30:00Z" });
+  }
+}
