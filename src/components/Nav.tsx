@@ -37,9 +37,9 @@ export function Nav() {
   return (
     <header className="mb-8 sm:mb-10 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex items-start sm:items-center gap-3">
+            <span className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0 mt-0.5 sm:mt-0">
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <rect x="3" y="3" width="7" height="7" rx="1.5" />
                 <rect x="14" y="3" width="7" height="7" rx="1.5" />
@@ -47,8 +47,8 @@ export function Nav() {
                 <rect x="14" y="14" width="7" height="7" rx="1.5" />
               </svg>
             </span>
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-white">
                 Nifty &amp; Portfolio Suite
               </h1>
               <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
@@ -68,28 +68,43 @@ export function Nav() {
 
       <nav
         aria-label="Primary Navigation"
-        className="bg-[#0b1220] border border-slate-800/90 rounded-2xl p-2 flex flex-wrap items-center gap-2 shadow-xl shadow-black/25"
+        className="bg-[#0b1220] border border-slate-800/90 rounded-2xl p-2 sm:p-2.5 shadow-xl shadow-black/30"
       >
-        {NAV_ITEMS.map((item) => {
-          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold tracking-tight transition ${
-                active
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/60 ring-1 ring-indigo-400/40"
-                  : "text-slate-300 hover:text-white hover:bg-slate-800/80"
-              }`}
-            >
-              <span aria-hidden="true" className="text-base leading-none">
-                {item.icon}
-              </span>
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-stretch gap-2">
+          {NAV_ITEMS.map((item, idx) => {
+            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            const isFeaturedSpan = idx === 0 ? "col-span-2 sm:col-span-1" : "";
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative min-w-0 flex items-center justify-center sm:justify-start lg:justify-center lg:flex-1 gap-1.5 sm:gap-2.5 px-2.5 sm:px-4 py-3 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold tracking-tight border transition ${isFeaturedSpan} ${
+                  active
+                    ? "bg-indigo-600 text-white border-indigo-400/70 shadow-lg shadow-indigo-950/70"
+                    : "bg-[#060a14]/80 text-slate-300 border-slate-800/90 hover:text-white hover:bg-slate-800/80 hover:border-slate-700"
+                }`}
+              >
+                <span aria-hidden="true" className="text-sm sm:text-base leading-none shrink-0">
+                  {item.icon}
+                </span>
+                <span className="truncate">{item.label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="w-2 h-2 rounded-full bg-emerald-300 shadow-sm shadow-emerald-400/60 shrink-0 lg:hidden"
+                  />
+                )}
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="hidden lg:block absolute inset-x-4 -bottom-[1px] h-0.5 rounded-full bg-indigo-200/90"
+                  />
+                )}
+              </Link>
+            );
+          })}
+        </div>
       </nav>
     </header>
   );

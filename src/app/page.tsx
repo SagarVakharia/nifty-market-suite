@@ -445,7 +445,7 @@ export default function PortfolioPage() {
               return (
                 <article
                   key={s.ticker}
-                  className="bg-[#0b1220] rounded-2xl border border-slate-800/90 hover:border-slate-700 p-5 sm:p-6 flex flex-col justify-between transition shadow-lg shadow-black/25"
+                  className="min-w-0 bg-[#0b1220] rounded-2xl border border-slate-800/90 hover:border-slate-700 p-5 sm:p-6 flex flex-col justify-between transition shadow-lg shadow-black/25"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">

@@ -19,9 +19,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
-      <body className="bg-[#060a14] text-slate-100 min-h-screen antialiased flex flex-col">
+      <body className="bg-[#060a14] text-slate-100 min-h-screen antialiased flex flex-col overflow-x-hidden">
         <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-emerald-400 to-cyan-400" />
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10">
+        <main className="flex-1 w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10">
           <Nav />
           {children}
           <Footer />

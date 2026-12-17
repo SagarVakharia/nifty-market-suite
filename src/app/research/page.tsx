@@ -100,14 +100,14 @@ export default function ResearchPage() {
         </p>
 
         {/* Sub-tabs */}
-        <div className="bg-[#0b1220] border border-slate-800/90 rounded-2xl p-2 inline-flex flex-wrap gap-2 shadow-lg shadow-black/20">
+        <div className="bg-[#0b1220] border border-slate-800/90 rounded-2xl p-2 grid grid-cols-1 sm:inline-flex sm:flex-wrap gap-2 w-full sm:w-auto shadow-lg shadow-black/25">
           <button
             type="button"
             onClick={() => setActiveTab("longterm")}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-2 px-4 py-3 sm:py-2.5 rounded-xl text-sm font-semibold border transition ${
               activeTab === "longterm"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/60 ring-1 ring-indigo-400/40"
-                : "text-slate-300 hover:text-white hover:bg-slate-800/80"
+                ? "bg-indigo-600 text-white border-indigo-400/70 shadow-md shadow-indigo-950/60"
+                : "bg-[#060a14]/80 text-slate-300 border-slate-800/90 hover:text-white hover:bg-slate-800/80 hover:border-slate-700"
             }`}
           >
             <span>📈</span>
@@ -116,10 +116,10 @@ export default function ResearchPage() {
           <button
             type="button"
             onClick={() => setActiveTab("swing")}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-2 px-4 py-3 sm:py-2.5 rounded-xl text-sm font-semibold border transition ${
               activeTab === "swing"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/60 ring-1 ring-indigo-400/40"
-                : "text-slate-300 hover:text-white hover:bg-slate-800/80"
+                ? "bg-indigo-600 text-white border-indigo-400/70 shadow-md shadow-indigo-950/60"
+                : "bg-[#060a14]/80 text-slate-300 border-slate-800/90 hover:text-white hover:bg-slate-800/80 hover:border-slate-700"
             }`}
           >
             <span>⚡</span>
@@ -128,10 +128,10 @@ export default function ResearchPage() {
           <button
             type="button"
             onClick={() => setActiveTab("brief")}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-2 px-4 py-3 sm:py-2.5 rounded-xl text-sm font-semibold border transition ${
               activeTab === "brief"
-                ? "bg-indigo-600 text-white shadow-md shadow-indigo-950/60 ring-1 ring-indigo-400/40"
-                : "text-slate-300 hover:text-white hover:bg-slate-800/80"
+                ? "bg-indigo-600 text-white border-indigo-400/70 shadow-md shadow-indigo-950/60"
+                : "bg-[#060a14]/80 text-slate-300 border-slate-800/90 hover:text-white hover:bg-slate-800/80 hover:border-slate-700"
             }`}
           >
             <span>📋</span>
