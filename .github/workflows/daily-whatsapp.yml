@@ -2,7 +2,9 @@ name: Daily BTST & Swing Digest Alerts
 
 on:
   schedule:
-    # 3:00 PM IST Monday–Friday (09:30 UTC)
+    # 8:45 AM IST Monday–Friday (03:15 UTC) — Morning Pre-Market & Swing Levels
+    - cron: "15 3 * * 1-5"
+    # 3:00 PM IST Monday–Friday (09:30 UTC) — Closing BTST Call & Swing Update
     - cron: "30 9 * * 1-5"
   workflow_dispatch:
 
@@ -18,7 +20,7 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Fetch live quotes & send daily digest
+      - name: Fetch live quotes & send daily digest + Swing CSV
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

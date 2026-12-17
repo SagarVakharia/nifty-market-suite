@@ -1,10 +1,10 @@
 const SWING_BASE = [
-  { ticker: "TEXRAIL", sym: "TEXRAIL.NS", cmp: 124.85, buyZone: "₹122–125", target: 138, stopLoss: 118 },
-  { ticker: "GOKEX", sym: "GOKEX.NS", cmp: 793.65, buyZone: "₹780–798", target: 865, stopLoss: 752 },
-  { ticker: "DWARKESH", sym: "DWARKESH.NS", cmp: 49.42, buyZone: "₹48.20–49.60", target: 54.5, stopLoss: 46.8 },
-  { ticker: "CHOICEIN", sym: "CHOICEIN.NS", cmp: 770.45, buyZone: "₹758–774", target: 830, stopLoss: 735 },
-  { ticker: "NMDC", sym: "NMDC.NS", cmp: 67.96, buyZone: "₹66–67.50", target: 74, stopLoss: 64.5 },
-  { ticker: "BEL", sym: "BEL.NS", cmp: 411.45, buyZone: "₹405–412", target: 438, stopLoss: 396 },
+  { ticker: "TEXRAIL", sym: "TEXRAIL.NS", name: "Texmaco Rail & Engineering", sector: "Railways & Infra", horizon: "2–10D", rr: "1.9x", cmp: 124.85, buyZone: "₹122–125", target: 138, stopLoss: 118, thesis: "Volume breakout above 20-DMA with fresh wagon order momentum." },
+  { ticker: "GOKEX", sym: "GOKEX.NS", name: "Gokaldas Exports Ltd", sector: "Textiles", horizon: "2–10D", rr: "1.7x", cmp: 793.65, buyZone: "₹780–798", target: 865, stopLoss: 752, thesis: "Follow-through strength supported by US apparel restocking & rupee tailwind." },
+  { ticker: "DWARKESH", sym: "DWARKESH.NS", name: "Dwarikesh Sugar Industries", sector: "Consumer & Agri", horizon: "2–10D", rr: "1.9x", cmp: 49.42, buyZone: "₹48.20–49.60", target: 54.5, stopLoss: 46.8, thesis: "Momentum reversal from multi-week base on ethanol optimism." },
+  { ticker: "CHOICEIN", sym: "CHOICEIN.NS", name: "Choice International Ltd", sector: "Financial Services", horizon: "2–10D", rr: "1.7x", cmp: 770.45, buyZone: "₹758–774", target: 830, stopLoss: 735, thesis: "Tight consolidation near highs with rising relative strength." },
+  { ticker: "NMDC", sym: "NMDC.NS", name: "NMDC Ltd", sector: "Metals & Mining", horizon: "2–10D", rr: "1.7x", cmp: 67.96, buyZone: "₹66–67.50", target: 74, stopLoss: 64.5, thesis: "Dip-buy zone near support; base metals & China stimulus rebound play." },
+  { ticker: "BEL", sym: "BEL.NS", name: "Bharat Electronics Ltd", sector: "Defence & Power", horizon: "2–10D", rr: "1.7x", cmp: 411.45, buyZone: "₹405–412", target: 438, stopLoss: 396, thesis: "Defence order wins & strong institutional bid." },
 ];
 
 async function fetchYahooQuote(symbol) {
@@ -71,6 +71,61 @@ function computeBtst({ giftNifty, spPct, indiaVix, usdInr, baseNifty }) {
   };
 }
 
+function csvCell(value) {
+  const s = String(value);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function buildSwingCsv(rowsData) {
+  const headers = [
+    "Ticker",
+    "Company",
+    "Sector",
+    "Horizon",
+    "Live CMP (INR)",
+    "Buy Zone",
+    "Target (INR)",
+    "Stop-Loss (INR)",
+    "Upside (%)",
+    "R:R",
+    "Thesis",
+  ];
+  const rows = rowsData.map((p) =>
+    [
+      p.ticker,
+      p.name,
+      p.sector,
+      p.horizon,
+      p.cmp.toFixed(2),
+      p.buyZone,
+      p.target,
+      p.stopLoss,
+      `${p.upsidePct >= 0 ? "+" : ""}${p.upsidePct}%`,
+      p.rr,
+      p.thesis,
+    ]
+      .map(csvCell)
+      .join(",")
+  );
+  return [headers.join(","), ...rows].join("\r\n");
+}
+
+function escHtml(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function getIstSessionLabel() {
+  const hourStr = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    hour12: false,
+  }).format(new Date());
+  const hour = Number(hourStr);
+  if (hour < 12) return "Morning Pre-Market Brief";
+  if (hour < 16) return "3:00 PM Closing & BTST Brief";
+  return "After-Hours Market Brief";
+}
+
 function splitChunks(text, maxLen = 1400) {
   if (text.length <= maxLen) return [text];
   const lines = text.split("\n");
@@ -89,17 +144,13 @@ function splitChunks(text, maxLen = 1400) {
   return chunks;
 }
 
-function toPlainTelegramText(text) {
-  return text.replace(/\*([^*]+)\*/g, "$1").replace(/^_(.+)_$/gm, "$1");
-}
-
-async function sendAlerts(message) {
+async function sendAlerts({ plainMessage, telegramHtml, csvContent, csvFilename }) {
   const sentProviders = [];
 
   if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
     const token = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
-    const chunks = splitChunks(toPlainTelegramText(message), 3800);
+    const chunks = splitChunks(telegramHtml, 3800);
     for (const chunk of chunks) {
       const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
         method: "POST",
@@ -107,16 +158,29 @@ async function sendAlerts(message) {
         body: JSON.stringify({
           chat_id: chatId,
           text: chunk,
+          parse_mode: "HTML",
           disable_web_page_preview: true,
         }),
         signal: AbortSignal.timeout(12000),
       });
       if (!res.ok) throw new Error(`Telegram failed (${res.status}): ${await res.text()}`);
     }
-    sentProviders.push({ provider: "telegram", chunks: chunks.length });
+
+    const form = new FormData();
+    form.append("chat_id", chatId);
+    form.append("caption", "📊 Live Swing Trade Spreadsheet (open in Excel / Google Sheets)");
+    form.append("document", new Blob([csvContent], { type: "text/csv;charset=utf-8" }), csvFilename);
+    const docRes = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendDocument`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!docRes.ok) throw new Error(`Telegram sendDocument failed (${docRes.status}): ${await docRes.text()}`);
+
+    sentProviders.push({ provider: "telegram", items: chunks.length + 1 });
   }
 
-  const chunks = splitChunks(message, 1400);
+  const chunks = splitChunks(plainMessage, 1400);
 
   if (process.env.CALLMEBOT_API_KEY) {
     const phone = (process.env.CALLMEBOT_PHONE || "918329532226").replace(/[^\d]/g, "");
@@ -130,7 +194,7 @@ async function sendAlerts(message) {
         throw new Error(`CallMeBot failed: ${text.slice(0, 150)}`);
       }
     }
-    sentProviders.push({ provider: "callmebot", chunks: chunks.length });
+    sentProviders.push({ provider: "callmebot", items: chunks.length });
   }
 
   if (process.env.META_WA_TOKEN && process.env.META_WA_PHONE_ID) {
@@ -155,7 +219,7 @@ async function sendAlerts(message) {
       );
       if (!res.ok) throw new Error(`Meta API failed (${res.status}): ${await res.text()}`);
     }
-    sentProviders.push({ provider: "meta", chunks: chunks.length });
+    sentProviders.push({ provider: "meta", items: chunks.length });
   }
 
   if (
@@ -186,7 +250,7 @@ async function sendAlerts(message) {
       );
       if (!res.ok) throw new Error(`Twilio failed (${res.status}): ${await res.text()}`);
     }
-    sentProviders.push({ provider: "twilio", chunks: chunks.length });
+    sentProviders.push({ provider: "twilio", items: chunks.length });
   }
 
   if (sentProviders.length === 0) {
@@ -237,8 +301,9 @@ async function discoverTelegramChatId() {
   const nifty = niftyQ?.price ?? 25660.25;
   const vix = vixQ?.price ?? 14.16;
   const spPct = spQ?.pct1D ?? 0;
+  const giftNifty = Math.round(nifty);
   const btst = computeBtst({
-    giftNifty: Math.round(nifty),
+    giftNifty,
     spPct,
     indiaVix: vix,
     usdInr: fxRate,
@@ -251,32 +316,82 @@ async function discoverTelegramChatId() {
     timeStyle: "short",
   }).format(new Date());
 
-  const swingLines = SWING_BASE.map((item, idx) => {
+  const isoDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
+
+  const sessionLabel = getIstSessionLabel();
+
+  const enrichedSwing = SWING_BASE.map((item, idx) => {
     const cmp = swingQs[idx]?.price ?? item.cmp;
-    const up = (((item.target - cmp) / cmp) * 100).toFixed(1);
-    return `• *${item.ticker}* ₹${cmp.toFixed(2)} | Buy ${item.buyZone} | Tgt ₹${item.target} (${Number(up) >= 0 ? "+" : ""}${up}%) | SL ₹${item.stopLoss}`;
+    const upsidePct = +(((item.target - cmp) / cmp) * 100).toFixed(1);
+    return { ...item, cmp, upsidePct };
   });
 
-  const message = [
-    `📊 *Nifty & Swing Daily Brief* (${istNow} IST)`,
+  const plainCards = enrichedSwing.map((s) => {
+    const up = s.upsidePct >= 0 ? `+${s.upsidePct}%` : `${s.upsidePct}%`;
+    return [
+      `▸ ${s.ticker}  (${s.sector})`,
+      `   CMP: ₹${s.cmp.toFixed(2)}   |   Upside: ${up}   |   R:R: ${s.rr}`,
+      `   Buy: ${s.buyZone}   |   Tgt: ₹${s.target}   |   SL: ₹${s.stopLoss}`,
+    ].join("\n");
+  });
+
+  const plainMessage = [
+    `📊 NIFTY & SWING BRIEF — ${sessionLabel.toUpperCase()}`,
+    `🕒 ${istNow} IST`,
     ``,
-    `🇮🇳 *BTST CALL: ${btst.signal}*`,
-    `• Nifty Spot: ${nifty.toLocaleString("en-IN", { minimumFractionDigits: 2 })} | VIX: ${vix.toFixed(2)} | USD/INR: ₹${fxRate.toFixed(2)}`,
-    `• Score: ${btst.score >= 0 ? "+" : ""}${btst.score}/100 | Entry: ${btst.entryLow}–${btst.entryHigh} | Tgt: ${btst.targetLow}–${btst.targetHigh} | SL: ${btst.stopLoss}`,
+    `━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+    `🇮🇳 BTST CALL: ${btst.signal}`,
+    `━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+    `Nifty 50 : ${nifty.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
+    `India VIX: ${vix.toFixed(2)}   |   USD/INR: ₹${fxRate.toFixed(2)}`,
+    `Score    : ${btst.score >= 0 ? "+" : ""}${btst.score} / 100   |   Ref: ${giftNifty.toLocaleString("en-IN")} (${btst.gap >= 0 ? "+" : ""}${btst.gap.toFixed(1)} pts)`,
+    `Entry    : ${btst.entryLow} – ${btst.entryHigh}`,
+    `Target   : ${btst.targetLow} – ${btst.targetHigh}`,
+    `Stop-Loss: ${btst.stopLoss}`,
     ``,
-    `⚡ *SWING TRADE SHEET (2–10D)*`,
-    ...swingLines,
+    `━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+    `⚡ SWING TRADE SHEET (2–10 DAYS)`,
+    `━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     ``,
-    `_Educational market tracker · Nifty & Portfolio Suite_`,
+    plainCards.join("\n\n"),
+    ``,
+    `📎 Live CSV spreadsheet attached below.`,
   ].join("\n");
 
-  console.log("--- GENERATED DIGEST ---\n" + message + "\n------------------------");
+  const htmlCards = enrichedSwing.map((s) => {
+    const up = s.upsidePct >= 0 ? `+${s.upsidePct}%` : `${s.upsidePct}%`;
+    return [
+      `<b>▸ ${escHtml(s.ticker)}</b>  <i>(${escHtml(s.sector)})</i>`,
+      `<pre>CMP: ₹${s.cmp.toFixed(2)}  |  Upside: ${up}  |  R:R: ${escHtml(s.rr)}\nBuy: ${escHtml(s.buyZone)}  |  Tgt: ₹${s.target}  |  SL: ₹${s.stopLoss}</pre>`,
+    ].join("\n");
+  });
+
+  const telegramHtml = [
+    `📊 <b>NIFTY &amp; SWING DAILY BRIEF</b>`,
+    `<i>${escHtml(sessionLabel)} · ${escHtml(istNow)} IST</i>`,
+    ``,
+    `🇮🇳 <b>BTST CALL: ${escHtml(btst.signal)}</b>`,
+    `<pre>Nifty 50 : ${nifty.toLocaleString("en-IN", { minimumFractionDigits: 2 })}\nIndia VIX: ${vix.toFixed(2)}   |   USD/INR: ₹${fxRate.toFixed(2)}\nScore    : ${btst.score >= 0 ? "+" : ""}${btst.score} / 100  |  Ref: ${giftNifty.toLocaleString("en-IN")} (${btst.gap >= 0 ? "+" : ""}${btst.gap.toFixed(1)} pts)\nEntry    : ${btst.entryLow} – ${btst.entryHigh}\nTarget   : ${btst.targetLow} – ${btst.targetHigh}\nStop-Loss: ${btst.stopLoss}</pre>`,
+    ``,
+    `⚡ <b>SWING TRADE SHEET (2–10 DAYS)</b>`,
+    ``,
+    htmlCards.join("\n\n"),
+    ``,
+    `📎 <i>Swing Trade Spreadsheet (.csv) attached below.</i>`,
+  ].join("\n");
+
+  const csvContent = buildSwingCsv(enrichedSwing);
+  const csvFilename = `swing-trade-sheet-${isoDate}.csv`;
+
+  console.log("--- GENERATED DIGEST ---\n" + plainMessage + "\n------------------------");
 
   if (dryRun) {
-    console.log("Dry run complete (no message sent).");
+    console.log("Dry run complete (no message sent). CSV bytes:", csvContent.length);
     return;
   }
 
-  const res = await sendAlerts(message);
+  const res = await sendAlerts({ plainMessage, telegramHtml, csvContent, csvFilename });
   console.log("Sent successfully:", res);
 })();

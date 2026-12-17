@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getLiveResearch } from "@/lib/liveMarket";
 import { checkRateLimit } from "@/lib/rateLimit";
 import {
   buildDailyDigest,
+  buildSwingCsv,
   dispatchWhatsAppMessage,
   getConfiguredProvider,
   getConfiguredProviders,
@@ -13,6 +15,20 @@ export async function GET(req: NextRequest) {
   const limit = checkRateLimit(`daily-get:${ip}`, Number.isFinite(rpm) ? rpm : 5);
   if (!limit.allowed) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
+  const format = req.nextUrl.searchParams.get("format");
+  if (format === "csv") {
+    const research = await getLiveResearch(true);
+    const csv = buildSwingCsv(research.swingSetups);
+    const isoDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="swing-trade-sheet-${isoDate}.csv"`,
+      },
+    });
   }
 
   const isPreview = req.nextUrl.searchParams.get("preview") === "1";
@@ -42,7 +58,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "WhatsApp provider not configured. Add CALLMEBOT_API_KEY (free) in .env.local or GitHub Secrets.",
+          "No alert provider configured. Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID (free) in .env.local or GitHub Secrets.",
       },
       { status: 503 }
     );
@@ -50,7 +66,11 @@ export async function GET(req: NextRequest) {
 
   try {
     const digest = await buildDailyDigest();
-    const sent = await dispatchWhatsAppMessage(digest.message);
+    const sent = await dispatchWhatsAppMessage(digest.message, {
+      telegramHtml: digest.telegramHtml,
+      csvContent: digest.csv,
+      csvFilename: digest.csvFilename,
+    });
     return NextResponse.json({ ...sent, ...digest });
   } catch (err) {
     console.error("[Daily Alert Error]", err);
@@ -105,7 +125,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const sent = await dispatchWhatsAppMessage(digest.message);
+    const sent = await dispatchWhatsAppMessage(digest.message, {
+      telegramHtml: digest.telegramHtml,
+      csvContent: digest.csv,
+      csvFilename: digest.csvFilename,
+    });
     return NextResponse.json({ ...sent, ...digest });
   } catch (err) {
     console.error("[Daily Alert POST Error]", err);

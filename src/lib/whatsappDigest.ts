@@ -1,4 +1,5 @@
 import { getLiveMarketOverview, getLiveResearch } from "@/lib/liveMarket";
+import type { ResearchPick } from "@/lib/marketData";
 
 export interface BtstCalculation {
   score: number;
@@ -54,6 +55,64 @@ export function computeBtstCall(params: {
   };
 }
 
+function csvCell(value: string | number): string {
+  const s = String(value);
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+export function buildSwingCsv(picks: ResearchPick[]): string {
+  const headers = [
+    "Ticker",
+    "Company",
+    "Sector",
+    "Horizon",
+    "Live CMP (INR)",
+    "Buy Zone",
+    "Target (INR)",
+    "Stop-Loss (INR)",
+    "Upside (%)",
+    "R:R",
+    "Thesis",
+  ];
+  const rows = picks.map((p) =>
+    [
+      p.ticker,
+      p.name,
+      p.sector,
+      p.horizon,
+      p.cmp.toFixed(2),
+      p.buyZone,
+      p.target,
+      p.stopLoss,
+      `${p.upsidePct >= 0 ? "+" : ""}${p.upsidePct}%`,
+      p.rr,
+      p.thesis,
+    ]
+      .map(csvCell)
+      .join(",")
+  );
+  return [headers.join(","), ...rows].join("\r\n");
+}
+
+function escHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function getIstSessionLabel(): string {
+  const hourStr = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    hour12: false,
+  }).format(new Date());
+  const hour = Number(hourStr);
+  if (hour < 12) return "Morning Pre-Market Brief";
+  if (hour < 16) return "3:00 PM Closing & BTST Brief";
+  return "After-Hours Market Brief";
+}
+
 export async function buildDailyDigest(giftNiftyOverride?: number) {
   const [overview, research] = await Promise.all([
     getLiveMarketOverview(true),
@@ -80,27 +139,75 @@ export async function buildDailyDigest(giftNiftyOverride?: number) {
     timeStyle: "short",
   }).format(new Date());
 
-  const swingLines = research.swingSetups.map((s) => {
+  const isoDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
+
+  const sessionLabel = getIstSessionLabel();
+
+  const plainCards = research.swingSetups.map((s) => {
     const up = s.upsidePct >= 0 ? `+${s.upsidePct}%` : `${s.upsidePct}%`;
-    return `• *${s.ticker}* ₹${s.cmp.toFixed(2)} | Buy ${s.buyZone} | Tgt ₹${s.target} (${up}) | SL ₹${s.stopLoss}`;
+    return [
+      `▸ ${s.ticker}  (${s.sector})`,
+      `   CMP: ₹${s.cmp.toFixed(2)}   |   Upside: ${up}   |   R:R: ${s.rr}`,
+      `   Buy: ${s.buyZone}   |   Tgt: ₹${s.target}   |   SL: ₹${s.stopLoss}`,
+    ].join("\n");
   });
 
   const message = [
-    `📊 *Nifty & Swing Daily Brief* (${istNow} IST)`,
+    `📊 NIFTY & SWING BRIEF — ${sessionLabel.toUpperCase()}`,
+    `🕒 ${istNow} IST`,
     ``,
-    `🇮🇳 *BTST CALL: ${btst.signal}*`,
-    `• Nifty Spot: ${nifty.toLocaleString("en-IN", { minimumFractionDigits: 2 })} | VIX: ${vix.toFixed(2)} | USD/INR: ₹${fxRate.toFixed(2)}`,
-    `• Score: ${btst.score >= 0 ? "+" : ""}${btst.score}/100 | GIFT/Ref: ${giftNifty.toLocaleString("en-IN")} (${btst.gap >= 0 ? "+" : ""}${btst.gap.toFixed(1)} pts)`,
-    `• Entry: ${btst.entryLow}–${btst.entryHigh} | Target: ${btst.targetLow}–${btst.targetHigh} | SL: ${btst.stopLoss}`,
+    `━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+    `🇮🇳 BTST CALL: ${btst.signal}`,
+    `━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+    `Nifty 50 : ${nifty.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`,
+    `India VIX: ${vix.toFixed(2)}   |   USD/INR: ₹${fxRate.toFixed(2)}`,
+    `Score    : ${btst.score >= 0 ? "+" : ""}${btst.score} / 100   |   GIFT Ref: ${giftNifty.toLocaleString("en-IN")} (${btst.gap >= 0 ? "+" : ""}${btst.gap.toFixed(1)} pts)`,
+    `Entry    : ${btst.entryLow} – ${btst.entryHigh}`,
+    `Target   : ${btst.targetLow} – ${btst.targetHigh}`,
+    `Stop-Loss: ${btst.stopLoss}`,
     ``,
-    `⚡ *SWING TRADE SHEET (2–10D)*`,
-    ...swingLines,
+    `━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+    `⚡ SWING TRADE SHEET (2–10 DAYS)`,
+    `━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     ``,
-    `_Educational market tracker · Nifty & Portfolio Suite_`,
+    plainCards.join("\n\n"),
+    ``,
+    `📎 Live CSV spreadsheet attached below.`,
+    `Educational tracker · Nifty & Portfolio Suite`,
   ].join("\n");
+
+  const htmlCards = research.swingSetups.map((s) => {
+    const up = s.upsidePct >= 0 ? `+${s.upsidePct}%` : `${s.upsidePct}%`;
+    return [
+      `<b>▸ ${escHtml(s.ticker)}</b>  <i>(${escHtml(s.sector)})</i>`,
+      `<pre>CMP: ₹${s.cmp.toFixed(2)}  |  Upside: ${up}  |  R:R: ${escHtml(s.rr)}\nBuy: ${escHtml(s.buyZone)}  |  Tgt: ₹${s.target}  |  SL: ₹${s.stopLoss}</pre>`,
+    ].join("\n");
+  });
+
+  const telegramHtml = [
+    `📊 <b>NIFTY &amp; SWING DAILY BRIEF</b>`,
+    `<i>${escHtml(sessionLabel)} · ${escHtml(istNow)} IST</i>`,
+    ``,
+    `🇮🇳 <b>BTST CALL: ${escHtml(btst.signal)}</b>`,
+    `<pre>Nifty 50 : ${nifty.toLocaleString("en-IN", { minimumFractionDigits: 2 })}\nIndia VIX: ${vix.toFixed(2)}   |   USD/INR: ₹${fxRate.toFixed(2)}\nScore    : ${btst.score >= 0 ? "+" : ""}${btst.score} / 100  |  Ref: ${giftNifty.toLocaleString("en-IN")} (${btst.gap >= 0 ? "+" : ""}${btst.gap.toFixed(1)} pts)\nEntry    : ${btst.entryLow} – ${btst.entryHigh}\nTarget   : ${btst.targetLow} – ${btst.targetHigh}\nStop-Loss: ${btst.stopLoss}</pre>`,
+    ``,
+    `⚡ <b>SWING TRADE SHEET (2–10 DAYS)</b>`,
+    ``,
+    htmlCards.join("\n\n"),
+    ``,
+    `📎 <i>Swing Trade Spreadsheet (.csv) attached below.</i>`,
+  ].join("\n");
+
+  const csv = buildSwingCsv(research.swingSetups);
+  const csvFilename = `swing-trade-sheet-${isoDate}.csv`;
 
   return {
     message,
+    telegramHtml,
+    csv,
+    csvFilename,
     btst,
     nifty,
     vix,
@@ -160,15 +267,24 @@ function splitChunks(text: string, maxLen = 1400): string[] {
   return chunks;
 }
 
-function toPlainTelegramText(text: string): string {
-  return text.replace(/\*([^*]+)\*/g, "$1").replace(/^_(.+)_$/gm, "$1");
+export interface AlertDispatchOptions {
+  telegramHtml?: string;
+  csvContent?: string;
+  csvFilename?: string;
 }
 
-async function sendToProvider(provider: AlertProvider, message: string): Promise<number> {
+async function sendToProvider(
+  provider: AlertProvider,
+  message: string,
+  options?: AlertDispatchOptions
+): Promise<number> {
   if (provider === "telegram") {
     const token = process.env.TELEGRAM_BOT_TOKEN!;
     const chatId = process.env.TELEGRAM_CHAT_ID!;
-    const chunks = splitChunks(toPlainTelegramText(message), 3800);
+    const useHtml = Boolean(options?.telegramHtml);
+    const bodyText = options?.telegramHtml || message;
+    const chunks = splitChunks(bodyText, 3800);
+
     for (const chunk of chunks) {
       const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
         method: "POST",
@@ -176,6 +292,7 @@ async function sendToProvider(provider: AlertProvider, message: string): Promise
         body: JSON.stringify({
           chat_id: chatId,
           text: chunk,
+          ...(useHtml ? { parse_mode: "HTML" } : {}),
           disable_web_page_preview: true,
         }),
         signal: AbortSignal.timeout(12000),
@@ -185,7 +302,28 @@ async function sendToProvider(provider: AlertProvider, message: string): Promise
         throw new Error(`Telegram API error (${res.status}): ${errText.slice(0, 160)}`);
       }
     }
-    return chunks.length;
+
+    if (options?.csvContent) {
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      form.append("caption", "📊 Live Swing Trade Spreadsheet (open in Excel / Google Sheets)");
+      form.append(
+        "document",
+        new Blob([options.csvContent], { type: "text/csv;charset=utf-8" }),
+        options.csvFilename || "swing-trade-sheet.csv"
+      );
+      const docRes = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendDocument`, {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!docRes.ok) {
+        const errText = await docRes.text();
+        throw new Error(`Telegram sendDocument error (${docRes.status}): ${errText.slice(0, 160)}`);
+      }
+    }
+
+    return chunks.length + (options?.csvContent ? 1 : 0);
   }
 
   const chunks = splitChunks(message, 1400);
@@ -233,7 +371,6 @@ async function sendToProvider(provider: AlertProvider, message: string): Promise
     return chunks.length;
   }
 
-  // Twilio fallback
   const sid = process.env.TWILIO_ACCOUNT_SID!;
   const token = process.env.TWILIO_AUTH_TOKEN!;
   const from = process.env.TWILIO_FROM!;
@@ -260,7 +397,10 @@ async function sendToProvider(provider: AlertProvider, message: string): Promise
   return chunks.length;
 }
 
-export async function dispatchWhatsAppMessage(message: string): Promise<{
+export async function dispatchWhatsAppMessage(
+  message: string,
+  options?: AlertDispatchOptions
+): Promise<{
   sent: true;
   provider: AlertProvider;
   providers: AlertProvider[];
@@ -275,7 +415,7 @@ export async function dispatchWhatsAppMessage(message: string): Promise<{
 
   let totalChunks = 0;
   for (const provider of providers) {
-    totalChunks = await sendToProvider(provider, message);
+    totalChunks = await sendToProvider(provider, message, options);
   }
 
   return {

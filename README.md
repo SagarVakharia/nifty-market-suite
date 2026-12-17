@@ -83,7 +83,7 @@ The app renders 5 client-interactive pages inside a shared layout ([`src/app/lay
   2. **CallMeBot** (`CALLMEBOT_API_KEY` + `CALLMEBOT_PHONE`/`ALERT_TO_NUMBER`)
   3. **Meta WhatsApp Cloud API** (`META_WA_TOKEN` + `META_WA_PHONE_ID` + `META_WA_TO`/`ALERT_TO_NUMBER`)
   4. **Twilio** (`TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` + `ALERT_TO_NUMBER`)
-- **GitHub Actions Cron ([`.github/workflows/daily-whatsapp.yml`](.github/workflows/daily-whatsapp.yml)):** Runs automatically Monday–Friday at `09:30 UTC` (`3:00 PM IST`) and supports manual `workflow_dispatch`, executing `node scripts/send-daily-whatsapp.mjs`.
+- **GitHub Actions Cron ([`.github/workflows/daily-whatsapp.yml`](.github/workflows/daily-whatsapp.yml)):** Runs automatically Monday–Friday at **8:45 AM IST** (`03:15 UTC`) and **3:00 PM IST** (`09:30 UTC`), plus manual `workflow_dispatch`, executing `node scripts/send-daily-whatsapp.mjs` to deliver the spacious HTML brief and a live `.csv` Swing Trade spreadsheet attachment.
 
 ---
 
@@ -109,7 +109,7 @@ The app renders 5 client-interactive pages inside a shared layout ([`src/app/lay
 | `GET /api/fx` | [`src/app/api/fx/route.ts`](src/app/api/fx/route.ts) | `RATE_LIMIT_PUBLIC_RPM` (`30`/min per IP) | Returns `{ usdInr, source, updatedAt }` from `FX_API_URL` with snapshot fallback. |
 | `POST /api/predict/btst` | [`src/app/api/predict/btst/route.ts`](src/app/api/predict/btst/route.ts) | `RATE_LIMIT_COMPUTE_RPM` (`20`/min per IP) | Validates JSON body via `validateBtstInput` (`giftNifty`, `spPct`, `indiaVix`, `usdInr`, optional `baseNifty`) and returns `computeBtstCall()` (`score`, `gap`, `signal`, `entryLow`, `entryHigh`, `targetLow`, `targetHigh`, `stopLoss`). |
 | `POST /api/alerts/send` | [`src/app/api/alerts/send/route.ts`](src/app/api/alerts/send/route.ts) | `RATE_LIMIT_ALERT_RPM` (`5`/min per IP) | Validates `message` (1–2500 characters) and dispatches via the configured WhatsApp provider (`callmebot`, `meta`, or `twilio`). |
-| `GET /api/alerts/daily` | [`src/app/api/alerts/daily/route.ts`](src/app/api/alerts/daily/route.ts) | `RATE_LIMIT_ALERT_RPM` (`5`/min per IP) | `?preview=1` returns the formatted digest without sending. Without `?preview=1`, checks optional `Authorization: Bearer ${CRON_SECRET}` and dispatches the daily BTST & swing digest. |
+| `GET /api/alerts/daily` | [`src/app/api/alerts/daily/route.ts`](src/app/api/alerts/daily/route.ts) | `RATE_LIMIT_ALERT_RPM` (`5`/min per IP) | `?preview=1` returns the formatted digest without sending; `?format=csv` downloads the live Swing Trade spreadsheet `.csv`. Without query params, checks optional `Authorization: Bearer ${CRON_SECRET}` and dispatches the daily digest + CSV. |
 | `POST /api/alerts/daily` | [`src/app/api/alerts/daily/route.ts`](src/app/api/alerts/daily/route.ts) | `RATE_LIMIT_ALERT_RPM` (`5`/min per IP) | Accepts optional `{ giftNifty, dryRun }`. Builds the live digest and either returns a preview (`dryRun: true`) or sends it via WhatsApp. |
 | `GET /api/health` | [`src/app/api/health/route.ts`](src/app/api/health/route.ts) | None | Returns `{ status: "ok", timestamp }` for uptime/health checks. |
 
