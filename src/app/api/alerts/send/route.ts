@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "WhatsApp provider not configured yet. Add CALLMEBOT_API_KEY (free) in .env.local and restart the server.",
+          "No alert provider configured yet. Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID (free) in .env.local and restart the server.",
       },
       { status: 503 }
     );

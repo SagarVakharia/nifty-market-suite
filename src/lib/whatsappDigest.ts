@@ -110,14 +110,18 @@ export async function buildDailyDigest(giftNiftyOverride?: number) {
   };
 }
 
-export type WhatsAppProvider = "callmebot" | "meta" | "twilio";
+export type AlertProvider = "telegram" | "callmebot" | "meta" | "twilio";
 
-export function getConfiguredProvider(): WhatsAppProvider | null {
+export function getConfiguredProviders(): AlertProvider[] {
+  const providers: AlertProvider[] = [];
+  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+    providers.push("telegram");
+  }
   if (process.env.CALLMEBOT_API_KEY && (process.env.CALLMEBOT_PHONE || process.env.ALERT_TO_NUMBER)) {
-    return "callmebot";
+    providers.push("callmebot");
   }
   if (process.env.META_WA_TOKEN && process.env.META_WA_PHONE_ID && (process.env.META_WA_TO || process.env.ALERT_TO_NUMBER)) {
-    return "meta";
+    providers.push("meta");
   }
   if (
     process.env.TWILIO_ACCOUNT_SID &&
@@ -125,9 +129,13 @@ export function getConfiguredProvider(): WhatsAppProvider | null {
     process.env.TWILIO_FROM &&
     process.env.ALERT_TO_NUMBER
   ) {
-    return "twilio";
+    providers.push("twilio");
   }
-  return null;
+  return providers;
+}
+
+export function getConfiguredProvider(): AlertProvider | null {
+  return getConfiguredProviders()[0] ?? null;
 }
 
 function normalizePhoneDigits(raw: string): string {
@@ -152,16 +160,32 @@ function splitChunks(text: string, maxLen = 1400): string[] {
   return chunks;
 }
 
-export async function dispatchWhatsAppMessage(message: string): Promise<{
-  sent: true;
-  provider: WhatsAppProvider;
-  chunks: number;
-}> {
-  const provider = getConfiguredProvider();
-  if (!provider) {
-    throw new Error(
-      "No WhatsApp provider configured. Add CALLMEBOT_API_KEY (free), META_WA_TOKEN, or TWILIO_* credentials in .env.local."
-    );
+function toPlainTelegramText(text: string): string {
+  return text.replace(/\*([^*]+)\*/g, "$1").replace(/^_(.+)_$/gm, "$1");
+}
+
+async function sendToProvider(provider: AlertProvider, message: string): Promise<number> {
+  if (provider === "telegram") {
+    const token = process.env.TELEGRAM_BOT_TOKEN!;
+    const chatId = process.env.TELEGRAM_CHAT_ID!;
+    const chunks = splitChunks(toPlainTelegramText(message), 3800);
+    for (const chunk of chunks) {
+      const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: chunk,
+          disable_web_page_preview: true,
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Telegram API error (${res.status}): ${errText.slice(0, 160)}`);
+      }
+    }
+    return chunks.length;
   }
 
   const chunks = splitChunks(message, 1400);
@@ -179,7 +203,7 @@ export async function dispatchWhatsAppMessage(message: string): Promise<{
         throw new Error(`CallMeBot error: ${bodyText.slice(0, 140)}`);
       }
     }
-    return { sent: true, provider, chunks: chunks.length };
+    return chunks.length;
   }
 
   if (provider === "meta") {
@@ -206,7 +230,7 @@ export async function dispatchWhatsAppMessage(message: string): Promise<{
         throw new Error(`Meta WhatsApp API error (${res.status}): ${errText.slice(0, 160)}`);
       }
     }
-    return { sent: true, provider, chunks: chunks.length };
+    return chunks.length;
   }
 
   // Twilio fallback
@@ -233,5 +257,31 @@ export async function dispatchWhatsAppMessage(message: string): Promise<{
       throw new Error(`Twilio error (${res.status}): ${errText.slice(0, 160)}`);
     }
   }
-  return { sent: true, provider, chunks: chunks.length };
+  return chunks.length;
+}
+
+export async function dispatchWhatsAppMessage(message: string): Promise<{
+  sent: true;
+  provider: AlertProvider;
+  providers: AlertProvider[];
+  chunks: number;
+}> {
+  const providers = getConfiguredProviders();
+  if (providers.length === 0) {
+    throw new Error(
+      "No alert provider configured. Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID (free) or WhatsApp credentials in .env.local."
+    );
+  }
+
+  let totalChunks = 0;
+  for (const provider of providers) {
+    totalChunks = await sendToProvider(provider, message);
+  }
+
+  return {
+    sent: true,
+    provider: providers[0],
+    providers,
+    chunks: totalChunks,
+  };
 }

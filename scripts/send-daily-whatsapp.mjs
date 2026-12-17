@@ -89,7 +89,33 @@ function splitChunks(text, maxLen = 1400) {
   return chunks;
 }
 
-async function sendWhatsApp(message) {
+function toPlainTelegramText(text) {
+  return text.replace(/\*([^*]+)\*/g, "$1").replace(/^_(.+)_$/gm, "$1");
+}
+
+async function sendAlerts(message) {
+  const sentProviders = [];
+
+  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    const chatId = process.env.TELEGRAM_CHAT_ID;
+    const chunks = splitChunks(toPlainTelegramText(message), 3800);
+    for (const chunk of chunks) {
+      const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: chunk,
+          disable_web_page_preview: true,
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!res.ok) throw new Error(`Telegram failed (${res.status}): ${await res.text()}`);
+    }
+    sentProviders.push({ provider: "telegram", chunks: chunks.length });
+  }
+
   const chunks = splitChunks(message, 1400);
 
   if (process.env.CALLMEBOT_API_KEY) {
@@ -104,7 +130,7 @@ async function sendWhatsApp(message) {
         throw new Error(`CallMeBot failed: ${text.slice(0, 150)}`);
       }
     }
-    return { provider: "callmebot", chunks: chunks.length };
+    sentProviders.push({ provider: "callmebot", chunks: chunks.length });
   }
 
   if (process.env.META_WA_TOKEN && process.env.META_WA_PHONE_ID) {
@@ -129,7 +155,7 @@ async function sendWhatsApp(message) {
       );
       if (!res.ok) throw new Error(`Meta API failed (${res.status}): ${await res.text()}`);
     }
-    return { provider: "meta", chunks: chunks.length };
+    sentProviders.push({ provider: "meta", chunks: chunks.length });
   }
 
   if (
@@ -160,13 +186,45 @@ async function sendWhatsApp(message) {
       );
       if (!res.ok) throw new Error(`Twilio failed (${res.status}): ${await res.text()}`);
     }
-    return { provider: "twilio", chunks: chunks.length };
+    sentProviders.push({ provider: "twilio", chunks: chunks.length });
   }
 
-  throw new Error("No WhatsApp credentials found (CALLMEBOT_API_KEY, META_WA_TOKEN, or TWILIO_*).");
+  if (sentProviders.length === 0) {
+    throw new Error(
+      "No alert credentials found (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, CALLMEBOT_API_KEY, META_WA_TOKEN, or TWILIO_*)."
+    );
+  }
+
+  return sentProviders;
+}
+
+async function discoverTelegramChatId() {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) {
+    throw new Error("Set TELEGRAM_BOT_TOKEN in your environment before running --discover-telegram.");
+  }
+  const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates`, {
+    signal: AbortSignal.timeout(10000),
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error(`Telegram getUpdates error: ${JSON.stringify(data)}`);
+  const chats = (data.result || [])
+    .map((u) => u.message?.chat || u.edited_message?.chat)
+    .filter(Boolean);
+  if (chats.length === 0) {
+    console.log("No messages found yet. Open your bot in Telegram, press Start (or send 'hi'), and re-run.");
+    return;
+  }
+  const latest = chats[chats.length - 1];
+  console.log(`Found Telegram Chat ID: ${latest.id} (user: ${latest.username || latest.first_name || "unknown"})`);
 }
 
 (async () => {
+  if (process.argv.includes("--discover-telegram")) {
+    await discoverTelegramChatId();
+    return;
+  }
+
   const dryRun = process.argv.includes("--dry-run");
   const [niftyQ, vixQ, spQ, fxRate, ...swingQs] = await Promise.all([
     fetchYahooQuote("^NSEI"),
@@ -219,6 +277,6 @@ async function sendWhatsApp(message) {
     return;
   }
 
-  const res = await sendWhatsApp(message);
+  const res = await sendAlerts(message);
   console.log("Sent successfully:", res);
 })();

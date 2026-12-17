@@ -1,4 +1,4 @@
-name: Daily WhatsApp BTST & Swing Digest
+name: Daily BTST & Swing Digest Alerts
 
 on:
   schedule:
@@ -18,8 +18,10 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Fetch live quotes & send WhatsApp digest
+      - name: Fetch live quotes & send daily digest
         env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           CALLMEBOT_PHONE: ${{ secrets.CALLMEBOT_PHONE }}
           CALLMEBOT_API_KEY: ${{ secrets.CALLMEBOT_API_KEY }}
           META_WA_TOKEN: ${{ secrets.META_WA_TOKEN }}

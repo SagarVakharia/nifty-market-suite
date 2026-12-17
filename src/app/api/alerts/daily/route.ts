@@ -4,6 +4,7 @@ import {
   buildDailyDigest,
   dispatchWhatsAppMessage,
   getConfiguredProvider,
+  getConfiguredProviders,
 } from "@/lib/whatsappDigest";
 
 export async function GET(req: NextRequest) {
@@ -19,10 +20,12 @@ export async function GET(req: NextRequest) {
 
   if (isPreview) {
     const digest = await buildDailyDigest();
+    const providers = getConfiguredProviders();
     return NextResponse.json({
       preview: true,
-      configured: Boolean(provider),
+      configured: providers.length > 0,
       provider,
+      providers,
       ...digest,
     });
   }
@@ -79,12 +82,14 @@ export async function POST(req: NextRequest) {
 
     const digest = await buildDailyDigest(giftNifty);
     const provider = getConfiguredProvider();
+    const providers = getConfiguredProviders();
 
     if (dryRun) {
       return NextResponse.json({
         dryRun: true,
-        configured: Boolean(provider),
+        configured: providers.length > 0,
         provider,
+        providers,
         ...digest,
       });
     }
@@ -93,7 +98,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "WhatsApp provider not configured yet. Add CALLMEBOT_API_KEY (free) in .env.local and restart the dev server.",
+            "No alert provider configured yet. Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID (free) in .env.local and restart the dev server.",
           previewMessage: digest.message,
         },
         { status: 503 }

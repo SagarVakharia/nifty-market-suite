@@ -78,10 +78,11 @@ The app renders 5 client-interactive pages inside a shared layout ([`src/app/lay
 
 ### 6. Automated 3:00 PM IST WhatsApp Digest
 - [`src/lib/whatsappDigest.ts`](src/lib/whatsappDigest.ts) (`buildDailyDigest`, `dispatchWhatsAppMessage`) combines live Nifty 50, India VIX, S&P 500, USD/INR, BTST call/levels, and all 6 Swing Setups into a formatted digest (automatically split into `<= 1400`-character chunks).
-- Provider selection order (`getConfiguredProvider`):
-  1. **CallMeBot** (`CALLMEBOT_API_KEY` + `CALLMEBOT_PHONE`/`ALERT_TO_NUMBER`)
-  2. **Meta WhatsApp Cloud API** (`META_WA_TOKEN` + `META_WA_PHONE_ID` + `META_WA_TO`/`ALERT_TO_NUMBER`)
-  3. **Twilio** (`TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` + `ALERT_TO_NUMBER`)
+- Configured providers (`getConfiguredProviders` sends to all configured channels):
+  1. **Telegram Bot API (Free, Instant, No Expiry)** (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`)
+  2. **CallMeBot** (`CALLMEBOT_API_KEY` + `CALLMEBOT_PHONE`/`ALERT_TO_NUMBER`)
+  3. **Meta WhatsApp Cloud API** (`META_WA_TOKEN` + `META_WA_PHONE_ID` + `META_WA_TO`/`ALERT_TO_NUMBER`)
+  4. **Twilio** (`TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` + `ALERT_TO_NUMBER`)
 - **GitHub Actions Cron ([`.github/workflows/daily-whatsapp.yml`](.github/workflows/daily-whatsapp.yml)):** Runs automatically Monday–Friday at `09:30 UTC` (`3:00 PM IST`) and supports manual `workflow_dispatch`, executing `node scripts/send-daily-whatsapp.mjs`.
 
 ---
@@ -94,7 +95,8 @@ The app renders 5 client-interactive pages inside a shared layout ([`src/app/lay
 | --- | --- | --- | --- | --- |
 | **Yahoo Finance Chart API** | `https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1mo&interval=1d` | [`src/lib/liveMarket.ts`](src/lib/liveMarket.ts) (`fetchYahooChart`) & [`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs) | Fetches live quotes, previous closes, 1D/1M % changes, 52W low/high, and 1M daily closing price series for all 12 portfolio holdings (`*.NS` / `IRBINVIT.BO`), 12 research picks, `USDINR=X`, and 7 market indices (`^GSPC`, `^IXIC`, `^GDAXI`, `^STI`, `^NSEI`, `^BSESN`, `^INDIAVIX`). | In-memory 30s TTL cache (`quoteCache`); 8s `AbortSignal.timeout`; falls back to [`src/lib/marketData.ts`](src/lib/marketData.ts) snapshot if unreachable. |
 | **Open ExchangeRate API** | `https://open.er-api.com/v6/latest/USD` (configurable via `FX_API_URL`) | [`src/app/api/fx/route.ts`](src/app/api/fx/route.ts), [`src/lib/liveMarket.ts`](src/lib/liveMarket.ts), & [`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs) | Fetches live `USD → INR` spot rate, validated within `50..150`. | 30s Next.js fetch revalidation (`no-store` when `?refresh=1`); 6s timeout; falls back to `92.9955` snapshot. |
-| **CallMeBot WhatsApp API** | `https://api.callmebot.com/whatsapp.php` | [`src/lib/whatsappDigest.ts`](src/lib/whatsappDigest.ts) & [`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs) | Free personal WhatsApp message delivery (Option 1, highest priority when `CALLMEBOT_API_KEY` is configured). | 12s timeout; chunked into `<= 1400`-char messages. |
+| **Telegram Bot API** | `https://api.telegram.org/bot{TOKEN}/sendMessage` | [`src/lib/whatsappDigest.ts`](src/lib/whatsappDigest.ts) & [`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs) | 100% free, zero-expiry personal bot alerts (Option 1 when `TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` are configured). | 12s timeout; chunked into `<= 3800`-char messages. |
+| **CallMeBot WhatsApp API** | `https://api.callmebot.com/whatsapp.php` | [`src/lib/whatsappDigest.ts`](src/lib/whatsappDigest.ts) & [`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs) | Free personal WhatsApp message delivery (Option 2 when `CALLMEBOT_API_KEY` is configured). | 12s timeout; chunked into `<= 1400`-char messages. |
 | **Meta WhatsApp Cloud API** | `https://graph.facebook.com/v21.0/{META_WA_PHONE_ID}/messages` | [`src/lib/whatsappDigest.ts`](src/lib/whatsappDigest.ts) & [`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs) | Official free-tier WhatsApp Business Cloud delivery (Option 2 when `META_WA_TOKEN` & `META_WA_PHONE_ID` are set). | 12s timeout; bearer auth. |
 | **Twilio REST API** | `https://api.twilio.com/2010-04-01/Accounts/{SID}/Messages.json` | [`src/lib/whatsappDigest.ts`](src/lib/whatsappDigest.ts) & [`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs) | Option 3 fallback for WhatsApp/SMS alert dispatch via HTTP Basic Auth (`TWILIO_*` env vars). | 12s timeout; returns `503` if no provider is configured. |
 
@@ -142,9 +144,13 @@ cp .env.example .env.local
 - `RATE_LIMIT_PUBLIC_RPM` — Requests/min limit for `/api/portfolio`, `/api/market/live`, `/api/fx` (default: `30`)
 - `RATE_LIMIT_COMPUTE_RPM` — Requests/min limit for `/api/predict/btst` (default: `20`)
 - `RATE_LIMIT_ALERT_RPM` — Requests/min limit for `/api/alerts/send` and `/api/alerts/daily` (default: `5`)
-- **Option 1 — CallMeBot (Free):** `CALLMEBOT_PHONE`, `CALLMEBOT_API_KEY`
-- **Option 2 — Meta WhatsApp Cloud API:** `META_WA_TOKEN`, `META_WA_PHONE_ID`, `META_WA_TO`
-- **Option 3 — Twilio WhatsApp / SMS:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `ALERT_TO_NUMBER`
+- **Option 1 — Telegram Bot (100% Free, Recommended):** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+  1. Message `@BotFather` in Telegram → `/newbot` → copy your Bot Token.
+  2. Open your new bot chat and tap **Start** (or send `hi`).
+  3. Run `node scripts/send-daily-whatsapp.mjs --discover-telegram` (with `TELEGRAM_BOT_TOKEN` set) or visit `https://api.telegram.org/bot<TOKEN>/getUpdates` to copy your `chat.id`.
+- **Option 2 — CallMeBot (Free WhatsApp):** `CALLMEBOT_PHONE`, `CALLMEBOT_API_KEY`
+- **Option 3 — Meta WhatsApp Cloud API:** `META_WA_TOKEN`, `META_WA_PHONE_ID`, `META_WA_TO`
+- **Option 4 — Twilio WhatsApp / SMS:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `ALERT_TO_NUMBER`
 - **Optional Cron Auth:** `CRON_SECRET` for securing automated `GET /api/alerts/daily` calls
 
 *(Keep all credentials server-side only; never prefix secrets with `NEXT_PUBLIC_`.)*
