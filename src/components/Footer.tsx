@@ -2,15 +2,15 @@ import Link from "next/link";
 
 export function Footer() {
   return (
-    <footer className="mt-14 pt-8 pb-6 border-t border-slate-800/80 text-sm text-slate-400">
-      <div className="bg-[#0b1220]/70 border border-slate-800/80 rounded-2xl p-6 sm:p-7 space-y-5">
+    <footer className="mt-14 pt-8 pb-6 border-t border-slate-200 dark:border-slate-800/80 text-sm text-slate-600 dark:text-slate-400">
+      <div className="bg-white dark:bg-[#0b1220]/70 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-6 sm:p-7 space-y-5 shadow-sm dark:shadow-none">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="text-base font-semibold text-white">
+            <div className="text-base font-semibold text-slate-900 dark:text-white">
               Nifty &amp; Portfolio Suite
             </div>
-            <p className="text-xs sm:text-sm text-slate-400">
-              Built by <span className="text-slate-200 font-medium">Sagar Vakharia</span> ·{" "}
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+              Built by <span className="text-slate-900 dark:text-slate-200 font-medium">Sagar Vakharia</span> ·{" "}
               &copy; 2026 Sagar Vakharia. All rights reserved.
             </p>
           </div>
@@ -20,7 +20,7 @@ export function Footer() {
               href="https://www.linkedin.com/in/sagar-vakharia-869a4b16a/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-[#060a14] border border-slate-700/80 text-slate-200 hover:border-indigo-500/60 hover:text-white transition"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 dark:bg-[#060a14] border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500/60 hover:text-slate-950 dark:hover:text-white transition"
             >
               <svg
                 className="w-4 h-4 text-[#0A66C2]"
@@ -37,10 +37,10 @@ export function Footer() {
               href="https://github.com/SagarVakharia"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-[#060a14] border border-slate-700/80 text-slate-200 hover:border-indigo-500/60 hover:text-white transition"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 dark:bg-[#060a14] border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500/60 hover:text-slate-950 dark:hover:text-white transition"
             >
               <svg
-                className="w-4 h-4 text-slate-200"
+                className="w-4 h-4 text-slate-800 dark:text-slate-200"
                 viewBox="0 0 24 24"
                 fill="currentColor"
                 aria-hidden="true"
@@ -54,20 +54,20 @@ export function Footer() {
               href="https://github.com/SagarVakharia/nifty-market-suite"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-indigo-950/50 border border-indigo-500/30 text-indigo-300 hover:bg-indigo-950/80 hover:text-white transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-500/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/80 hover:text-indigo-900 dark:hover:text-white transition"
             >
               Source Repo ↗
             </a>
           </div>
         </div>
 
-        <div className="pt-4 border-t border-slate-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs text-slate-400 leading-relaxed">
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
           <p>
-            <strong className="text-slate-300">Disclaimer:</strong> Market data, BTST signals, and research ideas are provided strictly for informational and educational purposes only and do not constitute SEBI-registered financial or investment advice.
+            <strong className="text-slate-700 dark:text-slate-300">Disclaimer:</strong> Market data, BTST signals, and research ideas are provided strictly for informational and educational purposes only and do not constitute SEBI-registered financial or investment advice.
           </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 shrink-0 text-slate-500">
             <span>Quotes: Yahoo Finance &amp; ExchangeRate-API</span>
-            <Link href="/api/health" className="hover:text-slate-300 transition">
+            <Link href="/api/health" className="hover:text-slate-800 dark:hover:text-slate-300 transition">
               API Status
             </Link>
           </div>
