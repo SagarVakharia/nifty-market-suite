@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { getClientIp, getSafeHttpsUrl } from "@/lib/security";
 
 export async function GET(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_PUBLIC_RPM ?? 30);
   const limit = checkRateLimit(ip, Number.isFinite(rpm) ? rpm : 30);
   if (!limit.allowed) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
   }
   try {
-    const url = process.env.FX_API_URL || "https://open.er-api.com/v6/latest/USD";
-    const res = await fetch(url, { next: { revalidate: 30 } });
+    const url = getSafeHttpsUrl(process.env.FX_API_URL, "https://open.er-api.com/v6/latest/USD");
+    const res = await fetch(url, { next: { revalidate: 30 }, signal: AbortSignal.timeout(6000) });
     if (!res.ok) throw new Error("Upstream FX error");
     const data = await res.json();
     const inr = Number(data?.rates?.INR);

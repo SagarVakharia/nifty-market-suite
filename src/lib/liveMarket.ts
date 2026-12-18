@@ -7,6 +7,7 @@ import {
   type ResearchPick,
   type StockItem,
 } from "@/lib/marketData";
+import { getSafeHttpsUrl } from "@/lib/security";
 
 export interface YahooQuoteResult {
   symbol: string;
@@ -191,7 +192,7 @@ export async function fetchLiveUsdInr(forceRefresh = false): Promise<{
   updatedAt: string;
 }> {
   try {
-    const url = process.env.FX_API_URL || "https://open.er-api.com/v6/latest/USD";
+    const url = getSafeHttpsUrl(process.env.FX_API_URL, "https://open.er-api.com/v6/latest/USD");
     const res = await fetch(url, {
       cache: forceRefresh ? "no-store" : "default",
       next: forceRefresh ? undefined : { revalidate: 30 },

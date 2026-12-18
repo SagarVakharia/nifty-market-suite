@@ -8,6 +8,8 @@ export function WhatsAppDigestCard({ giftNifty }: { giftNifty?: number }) {
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [providerLabel, setProviderLabel] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [alertSecret, setAlertSecret] = useState("");
+  const [needsSecret, setNeedsSecret] = useState(false);
 
   const handlePreview = async () => {
     setLoadingPreview(true);
@@ -46,13 +48,24 @@ export function WhatsAppDigestCard({ giftNifty }: { giftNifty?: number }) {
     setSending(true);
     setStatusMsg(null);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (alertSecret.trim()) {
+        headers["x-alert-secret"] = alertSecret.trim();
+      }
       const res = await fetch("/api/alerts/daily", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ giftNifty }),
       });
       const data = await res.json();
-      if (res.ok && data.sent) {
+      if (res.status === 401) {
+        setNeedsSecret(true);
+        setStatusMsg({
+          ok: false,
+          text: "Alert dispatch is protected by CRON_SECRET. Enter your secret below to send.",
+        });
+      } else if (res.ok && data.sent) {
+        setNeedsSecret(false);
         setPreviewText(data.message);
         const list =
           Array.isArray(data.providers) && data.providers.length > 0
@@ -116,6 +129,23 @@ export function WhatsAppDigestCard({ giftNifty }: { giftNifty?: number }) {
           </button>
         </div>
       </div>
+
+      {needsSecret && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 bg-slate-50 dark:bg-[#060a14] border border-slate-200 dark:border-slate-800 rounded-xl p-3">
+          <label htmlFor="digest-secret-input" className="text-xs font-medium text-slate-700 dark:text-slate-300 shrink-0">
+            CRON_SECRET:
+          </label>
+          <input
+            id="digest-secret-input"
+            type="password"
+            value={alertSecret}
+            onChange={(e) => setAlertSecret(e.target.value)}
+            placeholder="Paste your CRON_SECRET to authorize sending..."
+            autoComplete="off"
+            className="flex-1 px-3 py-1.5 text-xs rounded-lg bg-white dark:bg-[#0b1220] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+      )}
 
       {statusMsg && (
         <div

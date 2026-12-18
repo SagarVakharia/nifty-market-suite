@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getLiveResearch } from "@/lib/liveMarket";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { authorizeAlertDispatch, getClientIp } from "@/lib/security";
 import {
   buildDailyDigest,
   buildSwingCsv,
@@ -9,12 +10,17 @@ import {
   getConfiguredProviders,
 } from "@/lib/whatsappDigest";
 
+const NO_STORE = { "Cache-Control": "no-store" };
+
 export async function GET(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_ALERT_RPM ?? 5);
   const limit = checkRateLimit(`daily-get:${ip}`, Number.isFinite(rpm) ? rpm : 5);
   if (!limit.allowed) {
-    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    return NextResponse.json(
+      { error: "Too many requests" },
+      { status: 429, headers: { ...NO_STORE, "Retry-After": String(limit.retryAfterSec) } }
+    );
   }
 
   const format = req.nextUrl.searchParams.get("format");
@@ -25,6 +31,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(csv, {
       status: 200,
       headers: {
+        ...NO_STORE,
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="swing-trade-sheet-${isoDate}.csv"`,
       },
@@ -37,30 +44,30 @@ export async function GET(req: NextRequest) {
   if (isPreview) {
     const digest = await buildDailyDigest();
     const providers = getConfiguredProviders();
-    return NextResponse.json({
-      preview: true,
-      configured: providers.length > 0,
-      provider,
-      providers,
-      ...digest,
-    });
+    return NextResponse.json(
+      {
+        preview: true,
+        configured: providers.length > 0,
+        provider,
+        providers,
+        ...digest,
+      },
+      { headers: NO_STORE }
+    );
   }
 
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const auth = req.headers.get("authorization");
-    if (auth !== `Bearer ${cronSecret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  const auth = authorizeAlertDispatch(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE });
   }
 
   if (!provider) {
     return NextResponse.json(
       {
         error:
-          "No alert provider configured. Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID (free) in .env.local or GitHub Secrets.",
+          "No alert provider configured. Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID in server environment variables or GitHub Secrets.",
       },
-      { status: 503 }
+      { status: 503, headers: NO_STORE }
     );
   }
 
@@ -71,57 +78,72 @@ export async function GET(req: NextRequest) {
       csvContent: digest.csv,
       csvFilename: digest.csvFilename,
     });
-    return NextResponse.json({ ...sent, ...digest });
+    return NextResponse.json({ ...sent, ...digest }, { headers: NO_STORE });
   } catch (err) {
     console.error("[Daily Alert Error]", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to dispatch daily digest." },
-      { status: 502 }
+      { error: "Failed to dispatch daily digest via upstream provider." },
+      { status: 502, headers: NO_STORE }
     );
   }
 }
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_ALERT_RPM ?? 5);
   const limit = checkRateLimit(`daily-post:${ip}`, Number.isFinite(rpm) ? rpm : 5);
   if (!limit.allowed) {
-    return NextResponse.json({ error: "Alert rate limit exceeded" }, { status: 429 });
+    return NextResponse.json(
+      { error: "Alert rate limit exceeded" },
+      { status: 429, headers: { ...NO_STORE, "Retry-After": String(limit.retryAfterSec) } }
+    );
   }
 
   try {
     const body = await req.json().catch(() => ({}));
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400, headers: NO_STORE });
+    }
+    const obj = body as Record<string, unknown>;
     const giftNifty =
-      typeof body?.giftNifty === "number" &&
-      Number.isFinite(body.giftNifty) &&
-      body.giftNifty >= 10000 &&
-      body.giftNifty <= 50000
-        ? body.giftNifty
+      typeof obj.giftNifty === "number" &&
+      Number.isFinite(obj.giftNifty) &&
+      obj.giftNifty >= 10000 &&
+      obj.giftNifty <= 50000
+        ? obj.giftNifty
         : undefined;
-    const dryRun = body?.dryRun === true;
+    const dryRun = obj.dryRun === true;
 
     const digest = await buildDailyDigest(giftNifty);
     const provider = getConfiguredProvider();
     const providers = getConfiguredProviders();
 
     if (dryRun) {
-      return NextResponse.json({
-        dryRun: true,
-        configured: providers.length > 0,
-        provider,
-        providers,
-        ...digest,
-      });
+      return NextResponse.json(
+        {
+          dryRun: true,
+          configured: providers.length > 0,
+          provider,
+          providers,
+          ...digest,
+        },
+        { headers: NO_STORE }
+      );
+    }
+
+    const auth = authorizeAlertDispatch(req);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE });
     }
 
     if (!provider) {
       return NextResponse.json(
         {
           error:
-            "No alert provider configured yet. Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID (free) in .env.local and restart the dev server.",
+            "No alert provider configured yet. Add TELEGRAM_BOT_TOKEN & TELEGRAM_CHAT_ID in server environment variables.",
           previewMessage: digest.message,
         },
-        { status: 503 }
+        { status: 503, headers: NO_STORE }
       );
     }
 
@@ -130,12 +152,12 @@ export async function POST(req: NextRequest) {
       csvContent: digest.csv,
       csvFilename: digest.csvFilename,
     });
-    return NextResponse.json({ ...sent, ...digest });
+    return NextResponse.json({ ...sent, ...digest }, { headers: NO_STORE });
   } catch (err) {
     console.error("[Daily Alert POST Error]", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Failed to send daily digest." },
-      { status: 502 }
+      { error: "Failed to send daily digest via upstream provider." },
+      { status: 502, headers: NO_STORE }
     );
   }
 }

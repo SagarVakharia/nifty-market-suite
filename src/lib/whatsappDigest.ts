@@ -56,7 +56,10 @@ export function computeBtstCall(params: {
 }
 
 function csvCell(value: string | number): string {
-  const s = String(value);
+  let s = String(value);
+  if (/^[=@\t\r]/.test(s) || /^[+-](?![0-9.])/.test(s)) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
@@ -98,7 +101,11 @@ export function buildSwingCsv(picks: ResearchPick[]): string {
 }
 
 function escHtml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function getIstSessionLabel(): string {
@@ -221,20 +228,26 @@ export type AlertProvider = "telegram" | "callmebot" | "meta" | "twilio";
 
 export function getConfiguredProviders(): AlertProvider[] {
   const providers: AlertProvider[] = [];
-  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+  if (process.env.TELEGRAM_BOT_TOKEN?.trim() && process.env.TELEGRAM_CHAT_ID?.trim()) {
     providers.push("telegram");
   }
-  if (process.env.CALLMEBOT_API_KEY && (process.env.CALLMEBOT_PHONE || process.env.ALERT_TO_NUMBER)) {
+  const callmebotPhone = normalizePhoneDigits(
+    process.env.CALLMEBOT_PHONE || process.env.ALERT_TO_NUMBER || ""
+  );
+  if (process.env.CALLMEBOT_API_KEY?.trim() && callmebotPhone.length >= 8) {
     providers.push("callmebot");
   }
-  if (process.env.META_WA_TOKEN && process.env.META_WA_PHONE_ID && (process.env.META_WA_TO || process.env.ALERT_TO_NUMBER)) {
+  const metaTo = normalizePhoneDigits(
+    process.env.META_WA_TO || process.env.ALERT_TO_NUMBER || ""
+  );
+  if (process.env.META_WA_TOKEN?.trim() && process.env.META_WA_PHONE_ID?.trim() && metaTo.length >= 8) {
     providers.push("meta");
   }
   if (
-    process.env.TWILIO_ACCOUNT_SID &&
-    process.env.TWILIO_AUTH_TOKEN &&
-    process.env.TWILIO_FROM &&
-    process.env.ALERT_TO_NUMBER
+    process.env.TWILIO_ACCOUNT_SID?.trim() &&
+    process.env.TWILIO_AUTH_TOKEN?.trim() &&
+    process.env.TWILIO_FROM?.trim() &&
+    process.env.ALERT_TO_NUMBER?.trim()
   ) {
     providers.push("twilio");
   }

@@ -53,6 +53,8 @@ export default function BtstPage() {
   });
   const [alertStatus, setAlertStatus] = useState<string | null>(null);
   const [sendingAlert, setSendingAlert] = useState(false);
+  const [alertSecret, setAlertSecret] = useState("");
+  const [needsAlertSecret, setNeedsAlertSecret] = useState(false);
 
   const fetchPrediction = useCallback(async (inputs: LiveCues) => {
     try {
@@ -167,14 +169,23 @@ export default function BtstPage() {
     setAlertStatus(null);
     try {
       const msg = `BTST Signal: ${prediction.signal} | Score: ${prediction.score >= 0 ? "+" : ""}${prediction.score}/100 | Nifty Spot: ${cues.baseNifty} | GIFT Nifty: ${cues.giftNifty} (Gap ${prediction.gap >= 0 ? "+" : ""}${prediction.gap.toFixed(1)} pts)`;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (alertSecret.trim()) {
+        headers["x-alert-secret"] = alertSecret.trim();
+      }
       const res = await fetch("/api/alerts/send", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ message: msg }),
       });
       const data = await res.json();
-      if (res.ok) {
-        setAlertStatus("Alert dispatched via Twilio.");
+      if (res.status === 401) {
+        setNeedsAlertSecret(true);
+        setAlertStatus("Protected by CRON_SECRET. Enter your secret to send.");
+      } else if (res.ok) {
+        setNeedsAlertSecret(false);
+        const provider = data.provider ? String(data.provider).toUpperCase() : "configured provider";
+        setAlertStatus(`Alert dispatched via ${provider}.`);
       } else {
         setAlertStatus(data.error || "Unable to send alert.");
       }
@@ -381,7 +392,17 @@ export default function BtstPage() {
               <code className="text-slate-700 dark:text-slate-300">POST /api/predict/btst</code> &amp;{" "}
               <code className="text-slate-700 dark:text-slate-300">POST /api/alerts/send</code>
             </span>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              {needsAlertSecret && (
+                <input
+                  type="password"
+                  value={alertSecret}
+                  onChange={(e) => setAlertSecret(e.target.value)}
+                  placeholder="Enter CRON_SECRET"
+                  autoComplete="off"
+                  className="px-3 py-1.5 rounded-lg text-xs bg-white dark:bg-[#0b1220] border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              )}
               {alertStatus && <span className="text-xs sm:text-sm text-amber-700 dark:text-amber-300">{alertStatus}</span>}
               <button
                 type="button"

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/security";
 import { validateBtstInput } from "@/lib/validation";
 import { computeBtstCall } from "@/lib/whatsappDigest";
 
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_COMPUTE_RPM ?? 20);
   const limit = checkRateLimit(ip, Number.isFinite(rpm) ? rpm : 20);
   if (!limit.allowed) {

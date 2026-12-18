@@ -72,7 +72,10 @@ function computeBtst({ giftNifty, spPct, indiaVix, usdInr, baseNifty }) {
 }
 
 function csvCell(value) {
-  const s = String(value);
+  let s = String(value);
+  if (/^[=@\t\r]/.test(s) || /^[+-](?![0-9.])/.test(s)) {
+    s = `'${s}`;
+  }
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -111,7 +114,11 @@ function buildSwingCsv(rowsData) {
 }
 
 function escHtml(text) {
-  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 function getIstSessionLabel() {
@@ -183,7 +190,10 @@ async function sendAlerts({ plainMessage, telegramHtml, csvContent, csvFilename 
   const chunks = splitChunks(plainMessage, 1400);
 
   if (process.env.CALLMEBOT_API_KEY) {
-    const phone = (process.env.CALLMEBOT_PHONE || "918329532226").replace(/[^\d]/g, "");
+    const phone = (process.env.CALLMEBOT_PHONE || process.env.ALERT_TO_NUMBER || "").replace(/[^\d]/g, "");
+    if (phone.length < 8) {
+      throw new Error("CALLMEBOT_PHONE (or ALERT_TO_NUMBER) must be set to a valid phone number.");
+    }
     for (const chunk of chunks) {
       const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(
         phone
@@ -198,7 +208,10 @@ async function sendAlerts({ plainMessage, telegramHtml, csvContent, csvFilename 
   }
 
   if (process.env.META_WA_TOKEN && process.env.META_WA_PHONE_ID) {
-    const to = (process.env.META_WA_TO || "918329532226").replace(/[^\d]/g, "");
+    const to = (process.env.META_WA_TO || process.env.ALERT_TO_NUMBER || "").replace(/[^\d]/g, "");
+    if (to.length < 8) {
+      throw new Error("META_WA_TO (or ALERT_TO_NUMBER) must be set to a valid phone number.");
+    }
     for (const chunk of chunks) {
       const res = await fetch(
         `https://graph.facebook.com/v21.0/${encodeURIComponent(process.env.META_WA_PHONE_ID)}/messages`,
