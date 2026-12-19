@@ -1,6 +1,6 @@
 # Nifty & Portfolio Suite
 
-Multi-route Indian equity portfolio tracker, global market cue predictor, GIFT Nifty & BTST command center, daily research screener, sector analytics dashboard, and automated 3:00 PM IST WhatsApp BTST & swing digest built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, and **Chart.js**.
+Multi-route Indian equity portfolio tracker, global market cue predictor, GIFT Nifty & BTST command center, daily research screener, sector analytics dashboard, and automated 8:45 AM & 2:45 PM IST Telegram/WhatsApp BTST & swing digest built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, **Framer Motion**, and **Chart.js**.
 
 Built by **[Sagar Vakharia](https://www.linkedin.com/in/sagar-vakharia-869a4b16a/)** · [GitHub](https://github.com/SagarVakharia)
 
@@ -28,7 +28,7 @@ Built by **[Sagar Vakharia](https://www.linkedin.com/in/sagar-vakharia-869a4b16a
 ## Tech Stack
 
 - **Framework:** Next.js `15.5.31` (App Router + Route Handlers + Middleware)
-- **UI & Styling:** React `19.0.1`, Tailwind CSS `3.4.17`, PostCSS `8.4.49`, Autoprefixer `10.4.20`
+- **UI & Styling:** React `19.0.1`, Tailwind CSS `3.4.17`, Framer Motion (3D tilt, spotlight & spring transitions), PostCSS `8.4.49`, Autoprefixer `10.4.20`
 - **Charts:** Chart.js `4.4.7` & `react-chartjs-2` `5.3.0` (registered once in [`src/components/ChartRegistry.ts`](src/components/ChartRegistry.ts))
 - **Language:** TypeScript `5.7.2`
 - **Automation:** GitHub Actions scheduled cron ([`.github/workflows/daily-whatsapp.yml`](.github/workflows/daily-whatsapp.yml)) + Node.js script ([`scripts/send-daily-whatsapp.mjs`](scripts/send-daily-whatsapp.mjs))
@@ -76,14 +76,14 @@ The app renders 5 client-interactive pages inside a shared layout ([`src/app/lay
 - Fetches `GET /api/portfolio` every 60 seconds.
 - Groups holdings by sector, renders a Chart.js **Doughnut** distribution chart, and builds a table with count, portfolio percentage, average 1M %, average 1D %, and ticker badges.
 
-### 6. Automated 3:00 PM IST WhatsApp Digest
+### 6. Automated 8:45 AM & 2:45 PM IST Telegram & WhatsApp Digest
 - [`src/lib/whatsappDigest.ts`](src/lib/whatsappDigest.ts) (`buildDailyDigest`, `dispatchWhatsAppMessage`) combines live Nifty 50, India VIX, S&P 500, USD/INR, BTST call/levels, and all 6 Swing Setups into a formatted digest (automatically split into `<= 1400`-character chunks).
 - Configured providers (`getConfiguredProviders` sends to all configured channels):
   1. **Telegram Bot API (Free, Instant, No Expiry)** (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`)
   2. **CallMeBot** (`CALLMEBOT_API_KEY` + `CALLMEBOT_PHONE`/`ALERT_TO_NUMBER`)
   3. **Meta WhatsApp Cloud API** (`META_WA_TOKEN` + `META_WA_PHONE_ID` + `META_WA_TO`/`ALERT_TO_NUMBER`)
   4. **Twilio** (`TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` + `ALERT_TO_NUMBER`)
-- **GitHub Actions Cron ([`.github/workflows/daily-whatsapp.yml`](.github/workflows/daily-whatsapp.yml)):** Runs automatically Monday–Friday at **8:45 AM IST** (`03:15 UTC`) and **3:00 PM IST** (`09:30 UTC`), plus manual `workflow_dispatch`, executing `node scripts/send-daily-whatsapp.mjs` to deliver the spacious HTML brief and a live `.csv` Swing Trade spreadsheet attachment.
+- **GitHub Actions Cron ([`.github/workflows/daily-whatsapp.yml`](.github/workflows/daily-whatsapp.yml)):** Runs automatically Monday–Friday at **8:45 AM IST** (`03:15 UTC`) and **2:45 PM IST** (`09:15 UTC`), plus manual `workflow_dispatch`, executing `node scripts/send-daily-whatsapp.mjs` to deliver the spacious HTML brief and a live `.csv` Swing Trade spreadsheet attachment.
 
 ---
 
@@ -187,7 +187,7 @@ nifty-market-suite/
 ├── .env.local                      # Local environment config (gitignored)
 ├── .github/
 │   └── workflows/
-│       └── daily-whatsapp.yml      # Mon–Fri 3:00 PM IST WhatsApp cron job
+│       └── daily-whatsapp.yml      # Mon–Fri 8:45 AM & 2:45 PM IST cron job
 ├── docs/
 │   └── screenshots/                # UI snapshots embedded in README
 │       ├── portfolio.png

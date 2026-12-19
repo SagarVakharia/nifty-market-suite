@@ -4,8 +4,8 @@ on:
   schedule:
     # 8:45 AM IST Monday–Friday (03:15 UTC) — Morning Pre-Market & Swing Levels
     - cron: "15 3 * * 1-5"
-    # 3:00 PM IST Monday–Friday (09:30 UTC) — Closing BTST Call & Swing Update
-    - cron: "30 9 * * 1-5"
+    # 2:45 PM IST Monday–Friday (09:15 UTC) — Closing BTST Call & Swing Update
+    - cron: "15 9 * * 1-5"
   workflow_dispatch:
 
 jobs:

@@ -116,7 +116,7 @@ function getIstSessionLabel(): string {
   }).format(new Date());
   const hour = Number(hourStr);
   if (hour < 12) return "Morning Pre-Market Brief";
-  if (hour < 16) return "3:00 PM Closing & BTST Brief";
+  if (hour < 16) return "2:45 PM Closing & BTST Brief";
   return "After-Hours Market Brief";
 }
 

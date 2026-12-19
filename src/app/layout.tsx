@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
-import { Nav } from "@/components/Nav";
+import { MotionShell, PageTransition } from "@/components/MotionPrimitives";
+import { SidebarNav, TopGlassBar } from "@/components/Nav";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
@@ -17,22 +18,28 @@ export const metadata: Metadata = {
   creator: "Sagar Vakharia",
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('nifty-suite-theme');if(t==='light'){document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}else{document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';}}catch(e){document.documentElement.classList.add('dark');}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('nifty-suite-theme');if(t==='dark'){document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';}else{document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}}catch(e){document.documentElement.classList.remove('dark');}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="bg-slate-50 dark:bg-[#060a14] text-slate-900 dark:text-slate-100 min-h-screen antialiased flex flex-col overflow-x-hidden">
+      <body className="min-h-screen antialiased flex flex-col overflow-x-hidden">
         <ThemeProvider>
-          <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-emerald-400 to-cyan-400" />
-          <main className="flex-1 w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10">
-            <Nav />
-            {children}
-            <Footer />
-          </main>
+          <MotionShell>
+            <div className="flex-1 w-full max-w-[1440px] mx-auto p-2.5 sm:p-5 lg:p-6 flex flex-col lg:flex-row gap-3 sm:gap-4 lg:gap-5 overflow-x-hidden">
+              <SidebarNav />
+              <div className="flex-1 min-w-0 flex flex-col gap-3 sm:gap-4 lg:gap-5">
+                <TopGlassBar />
+                <main className="glass-stage rounded-[22px] sm:rounded-[26px] p-3.5 sm:p-6 lg:p-7 flex-1 flex flex-col justify-between min-w-0 overflow-x-hidden">
+                  <PageTransition>{children}</PageTransition>
+                  <Footer />
+                </main>
+              </div>
+            </div>
+          </MotionShell>
         </ThemeProvider>
       </body>
     </html>

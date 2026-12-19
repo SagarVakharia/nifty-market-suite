@@ -1,8 +1,15 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Line } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
+import {
+  AnimatedNumber,
+  LivePulseDot,
+  RevealSection,
+  TiltCard3D,
+} from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
 import { GLOBAL_CHARTS_DATA } from "@/lib/marketData";
 
@@ -230,72 +237,82 @@ export default function GlobalPage() {
   const fxMax = Math.max(...liveFx.values);
 
   return (
-    <div className="space-y-8">
-      {/* Live Status Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800/90 rounded-2xl px-5 py-3.5 shadow-sm dark:shadow-lg dark:shadow-black/20">
-        <div className="flex items-center gap-3 flex-wrap text-xs sm:text-sm">
-          <span
-            className={`inline-flex items-center gap-2 px-3 py-1 rounded-full font-semibold border ${
-              dataSource === "live"
-                ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/40"
-                : "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/40"
-            }`}
-          >
+    <div className="space-y-6">
+      {/* Code-XII Title Header + Live Feed Pill */}
+      <motion.div
+        initial={{ y: 8 }}
+        animate={{ y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4"
+      >
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Global Markets &amp; FX Cues
+            </h1>
             <span
-              className={`w-2 h-2 rounded-full ${
-                dataSource === "live" ? "bg-emerald-500 dark:bg-emerald-400 animate-pulse" : "bg-amber-500 dark:bg-amber-400"
+              className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${
+                dataSource === "live"
+                  ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-300 border-emerald-500/30"
+                  : "bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-500/30"
               }`}
-            />
-            {dataSource === "live" ? "Live Global & FX Feed" : "Snapshot Fallback"}
-          </span>
-          <span className="text-slate-600 dark:text-slate-400 tabular-nums">
-            Updated: <strong className="text-slate-900 dark:text-slate-200">{lastUpdated}</strong>
-          </span>
+            >
+              <LivePulseDot color={dataSource === "live" ? "emerald" : "amber"} />
+              {dataSource === "live" ? "Live Global & FX Feed" : "Snapshot Fallback"}
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-800/80 dark:text-cyan-100/75 mt-1 tabular-nums">
+            Updated <strong className="text-slate-950 dark:text-white">{lastUpdated}</strong> · US, Europe, Singapore &amp; USD/INR directional signals
+          </p>
         </div>
 
-        <button
-          type="button"
-          disabled={refreshing}
-          onClick={() => loadMarket(true)}
-          className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition"
-        >
-          {refreshing ? "Refreshing..." : "Refresh Now"}
-        </button>
-      </div>
-
-      {/* Indian Market Prediction Dashboard */}
-      <section className="bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800/90 p-6 sm:p-7 shadow-sm dark:shadow-lg dark:shadow-black/25">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5 mb-6">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Indian Market Prediction Dashboard (Live Cues)
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
-              Directional model combining live US, Europe, Singapore cues and USD/INR pressure. Adjust sliders to test what-if scenarios.
-            </p>
-          </div>
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => {
               setUserEdited(false);
               setCues(liveCues);
             }}
-            className="px-4 py-2 text-xs sm:text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-[#060a14] hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 self-start transition shrink-0"
+            className="glass-subcard px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-slate-900 dark:text-white hover:bg-white/80 dark:hover:bg-slate-800/80 transition"
           >
-            Reset to Live Cues
+            Reset Cues
           </button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            whileHover={{ scale: 1.02 }}
+            disabled={refreshing}
+            onClick={() => loadMarket(true)}
+            className="glass-cta-dark px-4 py-2 rounded-full text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
+          >
+            {refreshing ? "Refreshing..." : "↻ Refresh Now"}
+          </motion.button>
+        </div>
+      </motion.div>
+
+      {/* Indian Market Prediction Dashboard */}
+      <RevealSection delay={0.08} className="glass-card rounded-[24px] p-5 sm:p-7">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-900/10 dark:border-white/10 pb-4 mb-5">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+              Nifty Open Prediction Model
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
+              Combines US, Europe, Singapore cues and USD/INR pressure. Drag sliders for what-if scenarios.
+            </p>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Prediction Readout */}
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#060a14] p-5 flex flex-col justify-between">
+          <div className="rounded-[20px] glass-subcard p-5 flex flex-col justify-between">
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <div className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                 Projected Next Nifty 50 Open
               </div>
               <div className="flex items-baseline gap-3 mt-2.5 flex-wrap">
-                <span className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white tabular-nums">
-                  {Math.round(prediction.projNifty).toLocaleString("en-IN")}
+                <span className="text-3xl sm:text-4xl font-bold text-slate-900 dark:text-white">
+                  <AnimatedNumber value={Math.round(prediction.projNifty)} />
                 </span>
                 <span
                   className={`text-sm font-bold tabular-nums ${
@@ -313,7 +330,7 @@ export default function GlobalPage() {
                 >
                   {prediction.badge}
                 </span>
-                <span className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 tabular-nums">
+                <span className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
                   Score: {prediction.score >= 0 ? "+" : ""}
                   {prediction.score} / 100
                 </span>
@@ -327,18 +344,18 @@ export default function GlobalPage() {
               </p>
             </div>
 
-            <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-3 text-xs sm:text-sm">
+            <div className="mt-5 pt-4 border-t border-slate-900/10 dark:border-white/10 grid grid-cols-2 gap-3 text-xs sm:text-sm">
               <div>
-                <span className="text-slate-500 text-xs block mb-0.5">Nifty 50 ({market.nifty.lastDate})</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400 text-xs block mb-0.5">Nifty 50 ({market.nifty.lastDate})</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                   {market.nifty.price.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (
                   {market.nifty.pct1D >= 0 ? "+" : ""}
                   {market.nifty.pct1D.toFixed(2)}%)
                 </span>
               </div>
               <div>
-                <span className="text-slate-500 text-xs block mb-0.5">BSE Sensex ({market.sensex.lastDate})</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400 text-xs block mb-0.5">BSE Sensex ({market.sensex.lastDate})</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                   {market.sensex.price.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (
                   {market.sensex.pct1D >= 0 ? "+" : ""}
                   {market.sensex.pct1D.toFixed(2)}%)
@@ -392,10 +409,10 @@ export default function GlobalPage() {
               return (
                 <div
                   key={item.key}
-                  className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#060a14] flex flex-col justify-between"
+                  className="p-4 sm:p-5 rounded-[20px] glass-subcard flex flex-col justify-between"
                 >
                   <div className="flex justify-between gap-2 text-xs sm:text-sm font-medium mb-3">
-                    <span className="text-slate-800 dark:text-slate-200">{item.label}</span>
+                    <span className="text-slate-900 dark:text-slate-100">{item.label}</span>
                     <span
                       className={`font-bold tabular-nums shrink-0 ${
                         positive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
@@ -415,31 +432,37 @@ export default function GlobalPage() {
                       setUserEdited(true);
                       setCues((prev) => ({ ...prev, [item.key]: parseFloat(e.target.value) }));
                     }}
-                    className="w-full accent-indigo-600 dark:accent-indigo-500 cursor-pointer"
+                    className="w-full accent-sky-500 cursor-pointer"
                   />
-                  <p className="text-xs text-slate-500 mt-2.5 leading-relaxed">{item.hint}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-2.5 leading-relaxed">{item.hint}</p>
                 </div>
               );
             })}
           </div>
         </div>
-      </section>
+      </RevealSection>
 
       {/* Global Market Cards & USD/INR Converter */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {chartCards.map((card) => (
-          <article
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {chartCards.map((card, idx) => (
+          <TiltCard3D
             key={card.title}
-            className="bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm dark:shadow-lg dark:shadow-black/25"
+            as="article"
+            delay={0.08 + idx * 0.06}
+            maxTilt={5}
+            glow={card.data.pct1D >= 0 ? "emerald" : "rose"}
+            className="h-full glass-card rounded-[22px] p-5 sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white">{card.title}</h3>
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">{card.subtitle}</p>
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">{card.subtitle}</p>
               </div>
               <div className="text-right">
-                <div className="text-base font-bold text-slate-900 dark:text-white tabular-nums">{card.headline}</div>
-                <div className={`text-xs sm:text-sm font-semibold tabular-nums mt-0.5 ${card.deltaColor}`}>
+                <div className="text-lg font-bold text-slate-900 dark:text-white">
+                  <AnimatedNumber value={card.data.price} decimals={2} />
+                </div>
+                <div className={`text-xs font-semibold tabular-nums mt-0.5 ${card.deltaColor}`}>
                   {card.delta}
                 </div>
               </div>
@@ -453,10 +476,10 @@ export default function GlobalPage() {
                     {
                       data: card.data.values,
                       borderColor: card.data.color,
-                      backgroundColor: `${card.data.color}20`,
-                      borderWidth: 2,
+                      backgroundColor: `${card.data.color}24`,
+                      borderWidth: 2.25,
                       fill: true,
-                      tension: 0.25,
+                      tension: 0.28,
                       pointRadius: 2.5,
                       pointHoverRadius: 4,
                     },
@@ -465,37 +488,44 @@ export default function GlobalPage() {
                 options={{
                   responsive: true,
                   maintainAspectRatio: false,
+                  animation: { duration: 750, easing: "easeOutQuart" },
                   plugins: { legend: { display: false } },
                   scales: {
                     x: {
-                      ticks: { font: { size: 11 }, color: isDark ? "#64748b" : "#475569", maxRotation: 0 },
+                      ticks: { font: { size: 11 }, color: isDark ? "#94a3b8" : "#475569", maxRotation: 0 },
                       grid: { display: false },
                     },
                     y: {
-                      ticks: { maxTicksLimit: 4, font: { size: 11 }, color: isDark ? "#64748b" : "#475569" },
-                      grid: { color: isDark ? "rgba(30, 41, 59, 0.55)" : "rgba(148, 163, 184, 0.25)" },
+                      ticks: { maxTicksLimit: 4, font: { size: 11 }, color: isDark ? "#94a3b8" : "#475569" },
+                      grid: { color: isDark ? "rgba(125, 211, 252, 0.12)" : "rgba(15, 23, 42, 0.07)" },
                     },
                   },
                 }}
               />
             </div>
-          </article>
+          </TiltCard3D>
         ))}
 
         {/* USD / INR Card + Live Converter */}
-        <article className="bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 shadow-sm dark:shadow-lg dark:shadow-black/25">
+        <TiltCard3D
+          as="article"
+          delay={0.26}
+          maxTilt={5}
+          glow="cyan"
+          className="h-full glass-card rounded-[22px] p-5 sm:p-6"
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">💱 Indian Rupee vs US Dollar (USD/INR)</h3>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-                Feed: <span className="capitalize text-emerald-600 dark:text-emerald-400">{liveFx.source}</span> · {liveFx.updatedAt}
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
+                Feed: <span className="capitalize font-semibold text-emerald-700 dark:text-emerald-400">{liveFx.source}</span> · {liveFx.updatedAt}
               </p>
             </div>
             <div className="text-right">
-              <div className="text-base font-bold text-slate-900 dark:text-white tabular-nums">
+              <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
                 1 USD = ₹{liveFx.rate.toFixed(4)}
               </div>
-              <div className="text-xs sm:text-sm font-semibold text-rose-600 dark:text-rose-400 tabular-nums mt-0.5">
+              <div className="text-xs font-semibold text-rose-600 dark:text-rose-400 tabular-nums mt-0.5">
                 1 INR = ${(1 / liveFx.rate).toFixed(4)} USD
               </div>
             </div>
@@ -509,10 +539,10 @@ export default function GlobalPage() {
                   {
                     data: liveFx.values,
                     borderColor: GLOBAL_CHARTS_DATA.fx.color,
-                    backgroundColor: `${GLOBAL_CHARTS_DATA.fx.color}20`,
-                    borderWidth: 2,
+                    backgroundColor: `${GLOBAL_CHARTS_DATA.fx.color}24`,
+                    borderWidth: 2.25,
                     fill: true,
-                    tension: 0.25,
+                    tension: 0.28,
                     pointRadius: 2.5,
                     pointHoverRadius: 4,
                   },
@@ -521,24 +551,25 @@ export default function GlobalPage() {
               options={{
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: { duration: 750, easing: "easeOutQuart" },
                 plugins: { legend: { display: false } },
                 scales: {
                   x: {
-                    ticks: { font: { size: 11 }, color: isDark ? "#64748b" : "#475569", maxRotation: 0 },
+                    ticks: { font: { size: 11 }, color: isDark ? "#94a3b8" : "#475569", maxRotation: 0 },
                     grid: { display: false },
                   },
                   y: {
-                    ticks: { maxTicksLimit: 4, font: { size: 11 }, color: isDark ? "#64748b" : "#475569" },
-                    grid: { color: isDark ? "rgba(30, 41, 59, 0.55)" : "rgba(148, 163, 184, 0.25)" },
+                    ticks: { maxTicksLimit: 4, font: { size: 11 }, color: isDark ? "#94a3b8" : "#475569" },
+                    grid: { color: isDark ? "rgba(125, 211, 252, 0.12)" : "rgba(15, 23, 42, 0.07)" },
                   },
                 },
               }}
             />
           </div>
 
-          <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
+          <div className="mt-4 pt-4 border-t border-slate-900/10 dark:border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
             <div className="flex items-center gap-2.5">
-              <label htmlFor="usd-input" className="font-medium text-slate-600 dark:text-slate-400">
+              <label htmlFor="usd-input" className="font-semibold text-slate-700 dark:text-slate-300">
                 USD:
               </label>
               <input
@@ -548,16 +579,16 @@ export default function GlobalPage() {
                 step="10"
                 value={usdAmount}
                 onChange={(e) => setUsdAmount(e.target.value)}
-                className="w-28 px-3 py-1.5 bg-slate-50 dark:bg-[#060a14] border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-28 px-3 py-1.5 glass-pill-track rounded-full text-slate-900 dark:text-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
               <span className="text-slate-500">=</span>
               <span className="font-bold text-slate-900 dark:text-white tabular-nums">{convertedInr}</span>
             </div>
-            <span className="text-xs text-slate-500 tabular-nums">
+            <span className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
               1M range: ₹{fxMin.toFixed(2)} – ₹{fxMax.toFixed(2)}
             </span>
           </div>
-        </article>
+        </TiltCard3D>
       </section>
     </div>
   );

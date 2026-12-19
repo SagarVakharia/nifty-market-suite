@@ -1,9 +1,16 @@
 "use client";
 
+import { motion } from "framer-motion";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Line } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
+import {
+  AnimatedNumber,
+  LivePulseDot,
+  RevealSection,
+  TiltCard3D,
+} from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
 import { DATES, STOCKS, type StockItem } from "@/lib/marketData";
 
@@ -69,6 +76,17 @@ export default function PortfolioPage() {
     nifty: { price: 25607.2, change1D: -277.0, pct1D: -1.07, date: "Snapshot" },
     vix: { price: 16.55, pct1D: 0 },
   });
+
+  useEffect(() => {
+    const initialQ = new URLSearchParams(window.location.search).get("q");
+    if (initialQ) setSearchTerm(initialQ);
+    const onQuickSearch = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (typeof detail === "string") setSearchTerm(detail);
+    };
+    window.addEventListener("nifty-quick-search", onQuickSearch);
+    return () => window.removeEventListener("nifty-quick-search", onQuickSearch);
+  }, []);
 
   const loadPortfolio = useCallback(async (force = false) => {
     setRefreshing(true);
@@ -162,136 +180,218 @@ export default function PortfolioPage() {
   ];
 
   return (
-    <div className="space-y-8">
-      {/* Live Status & Manual Refresh Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800/90 rounded-2xl px-5 py-3.5 shadow-sm dark:shadow-lg dark:shadow-black/20">
-        <div className="flex items-center gap-3 flex-wrap text-xs sm:text-sm">
-          <span
-            className={`inline-flex items-center gap-2 px-3 py-1 rounded-full font-semibold border ${
-              dataSource === "live"
-                ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/40"
-                : "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/40"
-            }`}
-          >
+    <div className="space-y-6">
+      {/* Code-XII Page Title Header + Action Pills */}
+      <motion.div
+        initial={{ y: 8 }}
+        animate={{ y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="flex flex-col md:flex-row md:items-center justify-between gap-4"
+      >
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Portfolio Overview
+            </h1>
             <span
-              className={`w-2 h-2 rounded-full ${
-                dataSource === "live" ? "bg-emerald-500 dark:bg-emerald-400 animate-pulse" : "bg-amber-500 dark:bg-amber-400"
+              className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${
+                dataSource === "live"
+                  ? "bg-emerald-500/15 text-emerald-900 dark:text-emerald-300 border-emerald-500/30"
+                  : "bg-amber-500/15 text-amber-900 dark:text-amber-300 border-amber-500/30"
               }`}
-            />
-            {dataSource === "live"
-              ? `Live Market Feed (${liveCount}/${stocks.length} stocks)`
-              : "Snapshot Fallback"}
-          </span>
-          <span className="text-slate-600 dark:text-slate-400 tabular-nums">
-            Updated: <strong className="text-slate-900 dark:text-slate-200">{lastUpdated}</strong> · Auto-refreshes every 60s
-          </span>
+            >
+              <LivePulseDot color={dataSource === "live" ? "emerald" : "amber"} />
+              {dataSource === "live"
+                ? `Live (${liveCount}/${stocks.length} stocks)`
+                : "Snapshot"}
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-800/80 dark:text-cyan-100/75 mt-1 tabular-nums">
+            Live NSE/BSE telemetry · Updated <strong className="text-slate-950 dark:text-white">{lastUpdated}</strong> · Auto-syncs every 60s
+          </p>
         </div>
 
-        <button
-          type="button"
-          disabled={refreshing}
-          onClick={() => loadPortfolio(true)}
-          className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition"
-        >
-          {refreshing ? "Refreshing..." : "Refresh Now"}
-        </button>
-      </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/btst"
+            className="glass-subcard px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-slate-900 dark:text-white hover:bg-white/80 dark:hover:bg-slate-800/80 transition"
+          >
+            ⚡ BTST Signals
+          </Link>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
+            whileHover={{ scale: 1.02 }}
+            disabled={refreshing}
+            onClick={() => loadPortfolio(true)}
+            className="glass-cta-dark px-4 py-2 rounded-full text-xs sm:text-sm font-semibold disabled:opacity-50 transition"
+          >
+            {refreshing ? "Refreshing..." : "↻ Refresh Live"}
+          </motion.button>
+        </div>
+      </motion.div>
 
-      {/* Compact Global Pulse & USD/INR Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-        {pulseCards.map((c) => {
+      {/* Bento Row 1: 6 Animated Ice-Glass Pulse KPI Cards */}
+      <section className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
+        {pulseCards.map((c, idx) => {
           const up = c.data.pct1D >= 0;
           return (
-            <div key={c.name} className="bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800/90 p-4 sm:p-5 space-y-1.5 shadow-sm dark:shadow-md dark:shadow-black/20">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
-                <span>
-                  {c.flag} {c.name}
+            <TiltCard3D
+              key={c.name}
+              delay={idx * 0.045}
+              maxTilt={6}
+              glow={up ? "emerald" : "rose"}
+              className="h-full glass-card rounded-[20px] p-4 sm:p-5 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-8 h-8 rounded-full glass-subcard flex items-center justify-center text-sm shadow-sm">
+                  {c.flag}
                 </span>
-                <span>{c.data.date}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                    up
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                  }`}
+                >
+                  {fmtPct(c.data.pct1D)}
+                </span>
               </div>
-              <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
-                {c.data.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <div>
+                <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+                  <AnimatedNumber value={c.data.price} decimals={2} />
+                </div>
+                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-0.5">
+                  {c.name}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {c.data.date} · {c.data.change1D >= 0 ? "+" : ""}
+                  {c.data.change1D.toFixed(2)}
+                </div>
               </div>
-              <div
-                className={`text-xs font-semibold tabular-nums ${
-                  up ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-                }`}
-              >
-                {fmtPct(c.data.pct1D)} ({c.data.change1D >= 0 ? "+" : ""}
-                {c.data.change1D.toFixed(2)})
-              </div>
-            </div>
+            </TiltCard3D>
           );
         })}
 
-        <div className="bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800/90 p-4 sm:p-5 space-y-1.5 shadow-sm dark:shadow-md dark:shadow-black/20">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
-            <span>💱 USD / INR</span>
-            <span className="capitalize">{usdInr.source}</span>
-          </div>
-          <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">₹{usdInr.rate.toFixed(2)}</div>
-          <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-            1 INR = ${(1 / usdInr.rate).toFixed(4)}
-          </div>
-        </div>
-
-        <Link
-          href="/btst"
-          className="text-left bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100/80 dark:hover:bg-indigo-950/80 rounded-2xl border border-indigo-200 dark:border-indigo-500/40 p-4 sm:p-5 space-y-1.5 transition shadow-sm dark:shadow-md dark:shadow-black/20"
+        <TiltCard3D
+          delay={0.18}
+          maxTilt={6}
+          glow="cyan"
+          className="h-full glass-card rounded-[20px] p-4 sm:p-5 space-y-2.5"
         >
-          <div className="flex items-center justify-between text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-            <span>🇮🇳 Nifty 50</span>
-            <span>BTST →</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="w-8 h-8 rounded-full glass-subcard flex items-center justify-center text-sm shadow-sm">
+              💱
+            </span>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-800 dark:text-sky-300 capitalize">
+              {usdInr.source}
+            </span>
           </div>
-          <div className="text-lg font-bold text-slate-900 dark:text-white tabular-nums">
-            {pulse.nifty.price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <div>
+            <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              <AnimatedNumber value={usdInr.rate} decimals={2} prefix="₹" />
+            </div>
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mt-0.5">
+              USD / INR
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              1 INR = ${(1 / usdInr.rate).toFixed(4)}
+            </div>
           </div>
-          <div
-            className={`text-xs font-semibold tabular-nums ${
-              pulse.nifty.pct1D >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
-            }`}
-          >
-            {fmtPct(pulse.nifty.pct1D)} · VIX {pulse.vix.price.toFixed(2)}
-          </div>
-        </Link>
+        </TiltCard3D>
+
+        <TiltCard3D
+          delay={0.22}
+          maxTilt={6}
+          glow="cyan"
+          className="h-full glass-card rounded-[20px] p-4 sm:p-5 ring-1 ring-sky-400/50 dark:ring-sky-400/30"
+        >
+          <Link href="/btst" className="h-full flex flex-col justify-between space-y-2.5 text-left">
+            <div className="flex items-center justify-between gap-2">
+              <span className="w-8 h-8 rounded-full bg-sky-500 text-white flex items-center justify-center text-sm shadow-sm">
+                🇮🇳
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                  pulse.nifty.pct1D >= 0
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                }`}
+              >
+                {fmtPct(pulse.nifty.pct1D)}
+              </span>
+            </div>
+            <div>
+              <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+                <AnimatedNumber value={pulse.nifty.price} decimals={2} />
+              </div>
+              <div className="text-xs font-semibold text-sky-700 dark:text-sky-300 mt-0.5 flex items-center justify-between">
+                <span>Nifty 50</span>
+                <span>BTST →</span>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                India VIX {pulse.vix.price.toFixed(2)}
+              </div>
+            </div>
+          </Link>
+        </TiltCard3D>
       </section>
 
-      {/* What Moved Most + Upcoming Earnings & Events */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800/90 p-6 lg:col-span-2 shadow-sm dark:shadow-lg dark:shadow-black/20">
+      {/* Bento Row 2: What Moved Most + Upcoming Earnings & Events */}
+      <RevealSection delay={0.1} className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="glass-card rounded-[22px] p-5 sm:p-6 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              What Moved Most
-            </h2>
-            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#060a14] border border-slate-200 dark:border-slate-800 p-1 rounded-xl text-xs sm:text-sm">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                What Moved Most
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Top momentum leaders and decliners in your 12-stock basket
+              </p>
+            </div>
+            <div className="flex items-center gap-1 glass-pill-track p-1 rounded-full text-xs">
               <button
                 type="button"
                 onClick={() => setMoverMode("1m")}
-                className={`px-3.5 py-1.5 rounded-lg font-semibold transition ${
+                className={`relative px-3.5 py-1.5 rounded-full font-semibold transition ${
                   moverMode === "1m"
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    ? "text-white"
+                    : "text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
                 }`}
               >
-                1-Month
+                {moverMode === "1m" && (
+                  <motion.span
+                    layoutId="mover-toggle-pill"
+                    transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                    className="absolute inset-0 rounded-full glass-cta-dark"
+                  />
+                )}
+                <span className="relative z-10">1-Month</span>
               </button>
               <button
                 type="button"
                 onClick={() => setMoverMode("1d")}
-                className={`px-3.5 py-1.5 rounded-lg font-semibold transition ${
+                className={`relative px-3.5 py-1.5 rounded-full font-semibold transition ${
                   moverMode === "1d"
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                    ? "text-white"
+                    : "text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
                 }`}
               >
-                1-Day ({dates.at(-1) ?? "Latest"})
+                {moverMode === "1d" && (
+                  <motion.span
+                    layoutId="mover-toggle-pill"
+                    transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                    className="absolute inset-0 rounded-full glass-cta-dark"
+                  />
+                )}
+                <span className="relative z-10">1-Day ({dates.at(-1) ?? "Latest"})</span>
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-4 sm:p-5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-500/30 space-y-3">
-              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">
+            <div className="p-4 sm:p-5 rounded-2xl glass-subcard border-emerald-400/40 dark:border-emerald-500/30 space-y-3">
+              <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">
                 Top {moverMode === "1m" ? "1M" : "1D"} Gainers
               </div>
               <div className="space-y-2.5">
@@ -315,8 +415,8 @@ export default function PortfolioPage() {
               </div>
             </div>
 
-            <div className="p-4 sm:p-5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-500/30 space-y-3">
-              <div className="text-xs font-semibold text-rose-700 dark:text-rose-400 uppercase tracking-wide">
+            <div className="p-4 sm:p-5 rounded-2xl glass-subcard border-rose-400/40 dark:border-rose-500/30 space-y-3">
+              <div className="text-xs font-bold text-rose-700 dark:text-rose-300 uppercase tracking-wider">
                 Top {moverMode === "1m" ? "1M" : "1D"} Decliners
               </div>
               <div className="space-y-2.5">
@@ -342,26 +442,26 @@ export default function PortfolioPage() {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800/90 p-6 shadow-sm dark:shadow-lg dark:shadow-black/20">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-4">
+        <div className="glass-card rounded-[22px] p-5 sm:p-6">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white mb-3.5">
             Upcoming Earnings &amp; Events
           </h2>
-          <div className="space-y-3.5 text-sm">
-            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30">
+          <div className="space-y-3 text-sm">
+            <div className="p-3.5 rounded-2xl glass-subcard">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-amber-800 dark:text-amber-300">Q3 FY27 Earnings Cycle</span>
                 <span className="text-xs font-medium text-amber-700 dark:text-amber-400">Jan–Feb 2027</span>
               </div>
-              <p className="text-xs sm:text-sm text-amber-900/80 dark:text-amber-200/80 mt-1 leading-relaxed">
-                Q2 FY27 results wrapped in Oct–Nov 2026. Next: <span className="font-semibold">NMDC</span> est. Feb 8–9, 2027.
+              <p className="text-xs text-slate-700 dark:text-slate-300 mt-1 leading-relaxed">
+                Q2 FY27 results wrapped in Oct–Nov 2026. Next: <span className="font-semibold text-slate-900 dark:text-white">NMDC</span> est. Feb 8–9, 2027.
               </p>
             </div>
-            <ul className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
-              <li className="flex items-center justify-between py-1.5 border-b border-slate-200 dark:border-slate-800/80">
+            <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
+              <li className="flex items-center justify-between py-1.5 border-b border-slate-900/10 dark:border-white/10">
                 <span><strong className="text-slate-900 dark:text-white">HINDZINC</strong> · CDSL e-Voting</span>
                 <span className="font-medium text-slate-500 dark:text-slate-400">Closes Dec 3, 2026</span>
               </li>
-              <li className="flex items-center justify-between py-1.5 border-b border-slate-200 dark:border-slate-800/80">
+              <li className="flex items-center justify-between py-1.5 border-b border-slate-900/10 dark:border-white/10">
                 <span><strong className="text-slate-900 dark:text-white">BAJAJHIND</strong> · EGM</span>
                 <span className="font-medium text-slate-500 dark:text-slate-400">Dec 14, 2026</span>
               </li>
@@ -372,100 +472,114 @@ export default function PortfolioPage() {
             </ul>
           </div>
         </div>
-      </section>
+      </RevealSection>
 
-      {/* Portfolio Holdings Filter & Grid */}
-      <section className="space-y-5">
+      {/* Portfolio Holdings Filter & Bento Grid */}
+      <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-wrap">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
               Portfolio Holdings ({stocks.length} Stocks)
             </h2>
-            <span className="px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
+            <span className="px-3 py-1 rounded-full text-xs font-semibold glass-card text-sky-800 dark:text-sky-300">
               1M Series · Through {dates.at(-1) ?? "Latest"}
             </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <input
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Filter ticker or company..."
-              className="px-4 py-2 text-sm bg-white dark:bg-[#0b1220] border border-slate-300 dark:border-slate-700/80 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full sm:w-64"
+              className="px-4 py-2 text-sm glass-pill-track rounded-full text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 w-full sm:w-60"
             />
             <select
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as SortKey)}
-              className="px-4 py-2 text-sm bg-white dark:bg-[#0b1220] border border-slate-300 dark:border-slate-700/80 rounded-xl text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="px-4 py-2 text-sm glass-pill-track rounded-full text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
             >
-              <option value="m1_desc">Sort: 1M % (High → Low)</option>
-              <option value="m1_asc">Sort: 1M % (Low → High)</option>
-              <option value="d1_desc">Sort: 1D % (High → Low)</option>
-              <option value="div_desc">Sort: Dividend Yield</option>
-              <option value="name_asc">Sort: Ticker (A → Z)</option>
+              <option value="m1_desc" className="text-slate-900">Sort: 1M % (High → Low)</option>
+              <option value="m1_asc" className="text-slate-900">Sort: 1M % (Low → High)</option>
+              <option value="d1_desc" className="text-slate-900">Sort: 1D % (High → Low)</option>
+              <option value="div_desc" className="text-slate-900">Sort: Dividend Yield</option>
+              <option value="name_asc" className="text-slate-900">Sort: Ticker (A → Z)</option>
             </select>
           </div>
         </div>
 
-        {/* Sector Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Frosted Segmented Sector Pill Track */}
+        <div className="glass-pill-track rounded-2xl sm:rounded-full p-1.5 flex flex-wrap items-center gap-1.5 w-fit max-w-full">
           {sectors.map((sec) => {
             const active = sec === activeSector;
             return (
-              <button
+              <motion.button
                 key={sec}
                 type="button"
+                whileTap={{ scale: 0.95 }}
                 onClick={() => setActiveSector(sec)}
-                className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition ${
+                className={`relative px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
                   active
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "bg-white dark:bg-[#0b1220] border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:text-slate-950 dark:hover:text-white"
+                    ? "text-white"
+                    : "text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
                 }`}
               >
-                {sec}
-              </button>
+                {active && (
+                  <motion.span
+                    layoutId="sector-filter-pill"
+                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    className="absolute inset-0 rounded-full glass-cta-dark"
+                  />
+                )}
+                <span className="relative z-10">{sec}</span>
+              </motion.button>
             );
           })}
         </div>
 
         {filteredStocks.length === 0 ? (
-          <div className="text-center py-14 bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-sm">
+          <div className="text-center py-14 glass-card rounded-[22px] text-slate-600 dark:text-slate-300 text-sm">
             No matching stocks found. Try clearing your search or selecting &ldquo;All&rdquo; sectors.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            {filteredStocks.map((s) => {
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {filteredStocks.map((s, idx) => {
               const up1M = s.pct1M >= 0;
               const up1D = s.pct1D >= 0;
-              const stroke = up1M ? "#10b981" : "#f43f5e";
-              const fill = up1M ? "rgba(16, 185, 129, 0.14)" : "rgba(244, 63, 94, 0.14)";
+              const stroke = up1M ? "#0ea5e9" : "#f43f5e";
+              const fill = up1M ? "rgba(14, 165, 233, 0.16)" : "rgba(244, 63, 94, 0.14)";
               const chartLabels =
                 s.series.length === dates.length
                   ? dates
                   : s.series.map((_, i) => dates[i] ?? `D${i + 1}`);
 
               return (
-                <article
+                <TiltCard3D
                   key={s.ticker}
-                  className="min-w-0 bg-white dark:bg-[#0b1220] rounded-2xl border border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700 p-5 sm:p-6 flex flex-col justify-between transition shadow-sm dark:shadow-lg dark:shadow-black/25"
+                  as="article"
+                  delay={Math.min(idx * 0.04, 0.32)}
+                  maxTilt={5}
+                  glow={up1M ? "cyan" : "rose"}
+                  className="h-full glass-card rounded-[22px] p-5 sm:p-6 transition"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2">
                           <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">{s.ticker}</h3>
-                          <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full glass-subcard text-slate-700 dark:text-slate-300">
                             {s.exchange}
                           </span>
                         </div>
-                        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">{s.name}</p>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{s.name}</p>
                       </div>
 
                       <div className="text-right">
-                        <div className="text-xl font-bold text-slate-900 dark:text-white tabular-nums">{fmtPrice(s.price)}</div>
+                        <div className="text-xl font-bold text-slate-900 dark:text-white">
+                          <AnimatedNumber value={s.price} decimals={2} prefix="₹" />
+                        </div>
                         <div
-                          className={`text-xs sm:text-sm font-medium tabular-nums mt-0.5 ${
+                          className={`text-xs font-semibold tabular-nums mt-0.5 ${
                             up1D ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
                           }`}
                         >
@@ -477,16 +591,16 @@ export default function PortfolioPage() {
 
                     <div className="flex flex-wrap items-center justify-between gap-2 mt-3.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
+                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-800 dark:text-sky-300">
                           {s.sector}
                         </span>
-                        <span className="text-xs text-slate-500">via {s.source}</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">via {s.source}</span>
                       </div>
                       <span
-                        className={`text-xs font-semibold px-2.5 py-1 rounded-lg border tabular-nums ${
+                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full tabular-nums ${
                           up1M
-                            ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-500/30"
-                            : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 border-rose-200 dark:border-rose-500/30"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                         }`}
                       >
                         1M: {fmtPct(s.pct1M)}
@@ -502,9 +616,9 @@ export default function PortfolioPage() {
                               data: s.series,
                               borderColor: stroke,
                               backgroundColor: fill,
-                              borderWidth: 2,
+                              borderWidth: 2.25,
                               fill: true,
-                              tension: 0.25,
+                              tension: 0.3,
                               pointRadius: 0,
                               pointHoverRadius: 4,
                             },
@@ -513,6 +627,7 @@ export default function PortfolioPage() {
                         options={{
                           responsive: true,
                           maintainAspectRatio: false,
+                          animation: { duration: 700, easing: "easeOutQuart" },
                           plugins: {
                             legend: { display: false },
                             tooltip: {
@@ -530,10 +645,10 @@ export default function PortfolioPage() {
                               ticks: {
                                 maxTicksLimit: 3,
                                 font: { size: 10 },
-                                color: isDark ? "#64748b" : "#475569",
+                                color: isDark ? "#94a3b8" : "#475569",
                               },
                               grid: {
-                                color: isDark ? "rgba(30, 41, 59, 0.5)" : "rgba(148, 163, 184, 0.25)",
+                                color: isDark ? "rgba(125, 211, 252, 0.1)" : "rgba(15, 23, 42, 0.07)",
                               },
                             },
                           },
@@ -541,40 +656,40 @@ export default function PortfolioPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-3 gap-3 mt-4 pt-3.5 border-t border-slate-200 dark:border-slate-800/80 text-xs sm:text-sm">
+                    <div className="grid grid-cols-3 gap-3 mt-4 pt-3 border-t border-slate-900/10 dark:border-white/10 text-xs sm:text-sm">
                       <div>
-                        <span className="text-slate-500 text-xs block mb-0.5">P/E</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">{s.pe.toFixed(2)}</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-[11px] block mb-0.5">P/E</span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">{s.pe.toFixed(2)}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 text-xs block mb-0.5">Div Yield</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                        <span className="text-slate-500 dark:text-slate-400 text-[11px] block mb-0.5">Div Yield</span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                           {s.divYield !== null ? `${s.divYield.toFixed(2)}%` : "—"}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 text-xs block mb-0.5">52W Range</span>
-                        <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
+                        <span className="text-slate-500 dark:text-slate-400 text-[11px] block mb-0.5">52W Range</span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
                           ₹{s.low52.toFixed(0)}–{s.high52.toFixed(0)}
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3.5 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
+                  <div className="mt-4 pt-3 border-t border-slate-900/10 dark:border-white/10 space-y-1.5">
                     {s.headlines.map((h) => (
                       <a
                         key={h.url}
                         href={h.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="block text-xs sm:text-sm text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-300 leading-relaxed"
+                        className="block text-xs text-slate-700 dark:text-slate-300 hover:text-sky-700 dark:hover:text-sky-300 leading-relaxed"
                       >
-                        <span className="font-medium text-slate-900 dark:text-slate-200">{h.source}:</span> {h.title} ↗
+                        <span className="font-semibold text-slate-900 dark:text-white">{h.source}:</span> {h.title} ↗
                       </a>
                     ))}
                   </div>
-                </article>
+                </TiltCard3D>
               );
             })}
           </div>
