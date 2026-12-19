@@ -246,8 +246,8 @@ export function getConfiguredProviders(): AlertProvider[] {
   if (
     process.env.TWILIO_ACCOUNT_SID?.trim() &&
     process.env.TWILIO_AUTH_TOKEN?.trim() &&
-    process.env.TWILIO_FROM?.trim() &&
-    process.env.ALERT_TO_NUMBER?.trim()
+    normalizeTwilioAddress(process.env.TWILIO_FROM || "", "from") &&
+    normalizeTwilioAddress(process.env.ALERT_TO_NUMBER || "", "to")
   ) {
     providers.push("twilio");
   }
@@ -262,18 +262,31 @@ function normalizePhoneDigits(raw: string): string {
   return raw.replace(/^whatsapp:/i, "").replace(/[^\d]/g, "");
 }
 
+function normalizeTwilioAddress(raw: string, type: "from" | "to"): string {
+  const trimmed = raw.trim();
+  if (/^whatsapp:/i.test(trimmed)) return trimmed;
+  if (type === "from" && /^\+/.test(trimmed)) return `whatsapp:${trimmed}`;
+  if (type === "to" && /^\+/.test(trimmed)) return `whatsapp:${trimmed}`;
+  const digits = normalizePhoneDigits(trimmed);
+  return digits ? `whatsapp:+${digits}` : "";
+}
+
 function splitChunks(text: string, maxLen = 1400): string[] {
   if (text.length <= maxLen) return [text];
-  const lines = text.split("\n");
   const chunks: string[] = [];
   let current = "";
-  for (const line of lines) {
-    const next = current ? `${current}\n${line}` : line;
-    if (next.length > maxLen && current) {
-      chunks.push(current);
-      current = line;
-    } else {
-      current = next;
+  for (const line of text.split("\n")) {
+    const lineParts =
+      line.length > maxLen ? line.match(new RegExp(`.{1,${maxLen}}`, "g")) ?? [line] : [line];
+    for (const part of lineParts) {
+      const separator = current ? "\n" : "";
+      const next = `${current}${separator}${part}`;
+      if (next.length > maxLen) {
+        if (current) chunks.push(current);
+        current = part;
+      } else {
+        current = next;
+      }
     }
   }
   if (current) chunks.push(current);
@@ -386,8 +399,11 @@ async function sendToProvider(
 
   const sid = process.env.TWILIO_ACCOUNT_SID!;
   const token = process.env.TWILIO_AUTH_TOKEN!;
-  const from = process.env.TWILIO_FROM!;
-  const to = process.env.ALERT_TO_NUMBER!;
+  const from = normalizeTwilioAddress(process.env.TWILIO_FROM!, "from");
+  const to = normalizeTwilioAddress(process.env.ALERT_TO_NUMBER!, "to");
+  if (!from || !to) {
+    throw new Error("Twilio FROM and ALERT_TO_NUMBER must be configured with valid WhatsApp addresses.");
+  }
   for (const chunk of chunks) {
     const form = new URLSearchParams({ From: from, To: to, Body: chunk });
     const res = await fetch(
@@ -428,7 +444,7 @@ export async function dispatchWhatsAppMessage(
 
   let totalChunks = 0;
   for (const provider of providers) {
-    totalChunks = await sendToProvider(provider, message, options);
+    totalChunks += await sendToProvider(provider, message, options);
   }
 
   return {

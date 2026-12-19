@@ -71,7 +71,9 @@ export function WhatsAppDigestCard({ giftNifty }: { giftNifty?: number }) {
         const list =
           Array.isArray(data.providers) && data.providers.length > 0
             ? data.providers.map((p: string) => p.toUpperCase()).join(", ")
-            : String(data.provider).toUpperCase();
+            : data.provider
+            ? String(data.provider).toUpperCase()
+            : "CONFIGURED PROVIDER";
         setStatusMsg({
           ok: true,
           text: `Sent daily BTST + Swing digest & CSV spreadsheet via ${list} (${data.chunks} items).`,

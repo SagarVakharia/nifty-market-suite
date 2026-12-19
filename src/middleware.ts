@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -16,7 +15,7 @@ const CSP_DIRECTIVES = [
   "object-src 'none'",
 ].join("; ");
 
-export function middleware(_req: NextRequest) {
+export function middleware() {
   const res = NextResponse.next();
   res.headers.set("Content-Security-Policy", CSP_DIRECTIVES);
   res.headers.set("X-Content-Type-Options", "nosniff");

@@ -33,6 +33,7 @@ async function fetchUsdInr() {
     const res = await fetch(process.env.FX_API_URL || "https://open.er-api.com/v6/latest/USD", {
       signal: AbortSignal.timeout(6000),
     });
+    if (!res.ok) return 92.21;
     const j = await res.json();
     const inr = Number(j?.rates?.INR);
     if (Number.isFinite(inr) && inr > 50 && inr < 150) return +inr.toFixed(2);
@@ -66,7 +67,7 @@ function computeBtst({ giftNifty, spPct, indiaVix, usdInr, baseNifty }) {
     entryLow: Math.round(baseNifty - 45),
     entryHigh: Math.round(baseNifty + 15),
     targetLow: Math.round(baseNifty + 145),
-    targetHigh: Math.round(baseNifty + 215),
+    targetHigh: Math.max(Math.round(baseNifty + 195), Math.round(giftNifty + 120)),
     stopLoss: Math.round(baseNifty - 110),
   };
 }
@@ -121,6 +122,15 @@ function escHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
+function normalizeTwilioAddress(raw, type) {
+  const trimmed = String(raw || "").trim();
+  if (/^whatsapp:/i.test(trimmed)) return trimmed;
+  const digits = trimmed.replace(/[^\d]/g, "");
+  if (!digits) return "";
+  if (type === "from" || /^\+/.test(trimmed)) return `whatsapp:+${digits}`;
+  return `whatsapp:+${digits}`;
+}
+
 function getIstSessionLabel() {
   const hourStr = new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -139,12 +149,15 @@ function splitChunks(text, maxLen = 1400) {
   const chunks = [];
   let cur = "";
   for (const l of lines) {
-    const nxt = cur ? `${cur}\n${l}` : l;
-    if (nxt.length > maxLen && cur) {
-      chunks.push(cur);
-      cur = l;
-    } else {
-      cur = nxt;
+    const lineParts = l.length > maxLen ? l.match(new RegExp(`.{1,${maxLen}}`, "g")) ?? [l] : [l];
+    for (const part of lineParts) {
+      const nxt = cur ? `${cur}\n${part}` : part;
+      if (nxt.length > maxLen) {
+        if (cur) chunks.push(cur);
+        cur = part;
+      } else {
+        cur = nxt;
+      }
     }
   }
   if (cur) chunks.push(cur);
@@ -243,10 +256,15 @@ async function sendAlerts({ plainMessage, telegramHtml, csvContent, csvFilename 
   ) {
     const sid = process.env.TWILIO_ACCOUNT_SID;
     const token = process.env.TWILIO_AUTH_TOKEN;
+    const from = normalizeTwilioAddress(process.env.TWILIO_FROM, "from");
+    const to = normalizeTwilioAddress(process.env.ALERT_TO_NUMBER, "to");
+    if (!from || !to) {
+      throw new Error("Twilio FROM and ALERT_TO_NUMBER must be configured with valid WhatsApp addresses.");
+    }
     for (const chunk of chunks) {
       const form = new URLSearchParams({
-        From: process.env.TWILIO_FROM,
-        To: process.env.ALERT_TO_NUMBER,
+        From: from,
+        To: to,
         Body: chunk,
       });
       const res = await fetch(
