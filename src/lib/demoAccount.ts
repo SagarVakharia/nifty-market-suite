@@ -1,0 +1,40 @@
+import type { BrokerHolding } from "@/lib/brokerTypes";
+
+export const DEMO_HOLDINGS: BrokerHolding[] = [
+  {
+    ticker: "RELIANCE",
+    name: "Reliance Industries",
+    exchange: "NSE",
+    quantity: 10,
+    averagePrice: 2800,
+    lastPrice: 2860,
+    investedValue: 28000,
+    marketValue: 28600,
+    pnl: 600,
+    dayChangePercentage: 0.45,
+  },
+  {
+    ticker: "TCS",
+    name: "Tata Consultancy Services",
+    exchange: "NSE",
+    quantity: 8,
+    averagePrice: 3900,
+    lastPrice: 3840,
+    investedValue: 31200,
+    marketValue: 30720,
+    pnl: -480,
+    dayChangePercentage: -0.3,
+  },
+  {
+    ticker: "INFY",
+    name: "Infosys",
+    exchange: "NSE",
+    quantity: 15,
+    averagePrice: 1450,
+    lastPrice: 1510,
+    investedValue: 21750,
+    marketValue: 22650,
+    pnl: 900,
+    dayChangePercentage: 0.62,
+  },
+];

@@ -1,37 +1,156 @@
-const buckets = new Map<string, number[]>();
-const MAX_BUCKETS = 2000;
+import { createHmac } from "node:crypto";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-function pruneBuckets(now: number, windowMs: number) {
-  for (const [key, timestamps] of buckets.entries()) {
-    const active = timestamps.filter((ts) => now - ts < windowMs);
-    if (active.length === 0) {
-      buckets.delete(key);
-    } else {
-      buckets.set(key, active);
-    }
-  }
+interface LocalBucket {
+  startedAt: number;
+  count: number;
 }
 
-export function checkRateLimit(ip: string, rpm: number): { allowed: boolean; retryAfterSec: number } {
+interface AuthBackoff {
+  failures: number;
+  blockedUntil: number;
+}
+
+interface RateLimitResult {
+  allowed: boolean;
+  retryAfterSec: number;
+}
+
+const localBuckets = new Map<string, LocalBucket>();
+const localAuthFailures = new Map<string, AuthBackoff>();
+let warnedAboutLocalFallback = false;
+
+function isProduction() {
+  return process.env.NODE_ENV === "production";
+}
+
+function hasPersistentRateLimitConfig() {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+function warnAboutLocalFallback() {
+  if (warnedAboutLocalFallback) return;
+  console.warn("[Rate limiting] Using process-local limits because Supabase server credentials are not configured.");
+  warnedAboutLocalFallback = true;
+}
+
+function hashKey(key: string) {
+  const secret =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ??
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    "local-development-rate-limit";
+  return createHmac("sha256", secret).update(key).digest("hex");
+}
+
+function checkLocalRateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
   const now = Date.now();
-  const windowMs = 60_000;
-  const safeRpm = Number.isFinite(rpm) && rpm >= 1 ? Math.floor(rpm) : 1;
-
-  if (buckets.size >= MAX_BUCKETS) {
-    pruneBuckets(now, windowMs);
-    if (buckets.size >= MAX_BUCKETS) {
-      const oldestKey = buckets.keys().next().value;
-      if (oldestKey !== undefined) buckets.delete(oldestKey);
-    }
+  const bucket = localBuckets.get(key);
+  if (!bucket || now - bucket.startedAt >= windowMs) {
+    localBuckets.set(key, { startedAt: now, count: 1 });
+    return { allowed: true, retryAfterSec: 0 };
   }
-
-  const history = (buckets.get(ip) ?? []).filter((ts) => now - ts < windowMs);
-  if (history.length >= safeRpm) {
-    const oldest = history[0] ?? now;
-    const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
-    return { allowed: false, retryAfterSec };
+  if (bucket.count >= limit) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((windowMs - (now - bucket.startedAt)) / 1000)),
+    };
   }
-  history.push(now);
-  buckets.set(ip, history);
+  bucket.count += 1;
   return { allowed: true, retryAfterSec: 0 };
+}
+
+function getLocalAuthBackoff(key: string): number {
+  const retryAfter = Math.ceil(((localAuthFailures.get(key)?.blockedUntil ?? 0) - Date.now()) / 1000);
+  return Math.max(0, retryAfter);
+}
+
+function recordLocalAuthAttempt(key: string, succeeded: boolean) {
+  if (succeeded) {
+    localAuthFailures.delete(key);
+    return;
+  }
+  const previous = localAuthFailures.get(key)?.failures ?? 0;
+  const failures = Math.min(previous + 1, 6);
+  const delaySeconds = Math.min(30, 2 ** Math.min(failures, 5));
+  localAuthFailures.set(key, {
+    failures,
+    blockedUntil: Date.now() + delaySeconds * 1000,
+  });
+}
+
+export async function checkRateLimit(
+  key: string,
+  rpm: number,
+  windowMs = 60_000
+): Promise<RateLimitResult> {
+  const safeLimit = Number.isFinite(rpm) && rpm >= 1 ? Math.min(100_000, Math.floor(rpm)) : 1;
+  if (!Number.isFinite(windowMs) || windowMs < 1 || windowMs > 86_400_000) {
+    throw new RangeError("Rate-limit window must be between 1 ms and 24 hours.");
+  }
+
+  const keyHash = hashKey(key);
+  if (!hasPersistentRateLimitConfig()) {
+    if (isProduction()) throw new Error("Persistent rate-limit storage is not configured.");
+    warnAboutLocalFallback();
+    return checkLocalRateLimit(keyHash, safeLimit, windowMs);
+  }
+
+  const { data, error } = await createSupabaseAdminClient().rpc("consume_api_rate_limit", {
+    p_key_hash: keyHash,
+    p_limit: safeLimit,
+    p_window_seconds: Math.ceil(windowMs / 1000),
+  });
+  if (error) {
+    console.error("[Rate limit enforcement failed]", error.code ?? "unknown");
+    throw new Error("Unable to enforce API rate limits.");
+  }
+  const result = Array.isArray(data) ? data[0] : null;
+  if (
+    !result ||
+    typeof result.allowed !== "boolean" ||
+    typeof result.retry_after_seconds !== "number"
+  ) {
+    throw new Error("Rate-limit service returned an invalid response.");
+  }
+  return { allowed: result.allowed, retryAfterSec: result.retry_after_seconds };
+}
+
+export async function getAuthLoginRetryAfter(email: string): Promise<number> {
+  const accountHash = hashKey(`auth-login:${email.trim().toLowerCase()}`);
+  if (!hasPersistentRateLimitConfig()) {
+    if (isProduction()) throw new Error("Persistent authentication rate-limit storage is not configured.");
+    warnAboutLocalFallback();
+    return getLocalAuthBackoff(accountHash);
+  }
+
+  const { data, error } = await createSupabaseAdminClient().rpc("get_auth_login_backoff", {
+    p_account_hash: accountHash,
+  });
+  if (error) {
+    console.error("[Authentication backoff check failed]", error.code ?? "unknown");
+    throw new Error("Unable to enforce authentication backoff.");
+  }
+  if (typeof data !== "number" || !Number.isFinite(data)) {
+    throw new Error("Authentication backoff service returned an invalid response.");
+  }
+  return Math.max(0, data);
+}
+
+export async function recordAuthLoginAttempt(email: string, succeeded: boolean): Promise<void> {
+  const accountHash = hashKey(`auth-login:${email.trim().toLowerCase()}`);
+  if (!hasPersistentRateLimitConfig()) {
+    if (isProduction()) throw new Error("Persistent authentication rate-limit storage is not configured.");
+    warnAboutLocalFallback();
+    recordLocalAuthAttempt(accountHash, succeeded);
+    return;
+  }
+
+  const { error } = await createSupabaseAdminClient().rpc("record_auth_login_attempt", {
+    p_account_hash: accountHash,
+    p_succeeded: succeeded,
+  });
+  if (error) {
+    console.error("[Authentication attempt record failed]", error.code ?? "unknown");
+    throw new Error("Unable to record authentication attempt.");
+  }
 }

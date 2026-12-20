@@ -9,13 +9,14 @@ import {
   getConfiguredProvider,
   getConfiguredProviders,
 } from "@/lib/whatsappDigest";
+import { readJsonBody, RequestBodyError } from "@/lib/requestBody";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_ALERT_RPM ?? 5);
-  const limit = checkRateLimit(`daily-get:${ip}`, Number.isFinite(rpm) ? rpm : 5);
+  const limit = await checkRateLimit(`daily-get:${ip}`, Number.isFinite(rpm) ? rpm : 5);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Too many requests" },
@@ -91,7 +92,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_ALERT_RPM ?? 5);
-  const limit = checkRateLimit(`daily-post:${ip}`, Number.isFinite(rpm) ? rpm : 5);
+  const limit = await checkRateLimit(`daily-post:${ip}`, Number.isFinite(rpm) ? rpm : 5);
   if (!limit.allowed) {
     return NextResponse.json(
       { error: "Alert rate limit exceeded" },
@@ -101,9 +102,12 @@ export async function POST(req: NextRequest) {
 
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400, headers: NO_STORE });
+    body = await readJsonBody(req, 4096);
+  } catch (error) {
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status, headers: NO_STORE });
+    }
+    throw error;
   }
 
   try {
@@ -111,13 +115,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400, headers: NO_STORE });
     }
     const obj = body as Record<string, unknown>;
-    const giftNifty =
-      typeof obj.giftNifty === "number" &&
-      Number.isFinite(obj.giftNifty) &&
-      obj.giftNifty >= 10000 &&
-      obj.giftNifty <= 50000
-        ? obj.giftNifty
-        : undefined;
+    if (Object.keys(obj).some((key) => key !== "giftNifty" && key !== "dryRun")) {
+      return NextResponse.json({ error: "Unexpected field in request." }, { status: 400, headers: NO_STORE });
+    }
+    if (
+      obj.giftNifty !== undefined &&
+      (typeof obj.giftNifty !== "number" ||
+        !Number.isFinite(obj.giftNifty) ||
+        obj.giftNifty < 10000 ||
+        obj.giftNifty > 50000)
+    ) {
+      return NextResponse.json(
+        { error: "GIFT Nifty must be a finite number between 10000 and 50000." },
+        { status: 400, headers: NO_STORE }
+      );
+    }
+    if (obj.dryRun !== undefined && typeof obj.dryRun !== "boolean") {
+      return NextResponse.json({ error: "dryRun must be a boolean." }, { status: 400, headers: NO_STORE });
+    }
+    const giftNifty = obj.giftNifty as number | undefined;
     const dryRun = obj.dryRun === true;
 
     const digest = await buildDailyDigest(giftNifty);

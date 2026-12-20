@@ -1,11 +1,16 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatedBarFill, LivePulseDot } from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+
+const supabaseConfigured = Boolean(
+  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+);
 
 interface NavItem {
   href: string;
@@ -73,6 +78,17 @@ const NAV_ITEMS: NavItem[] = [
       <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
         <path d="M22 12A10 10 0 0 0 12 2v10z" />
+      </svg>
+    ),
+  },
+  {
+    href: "/account",
+    label: "My Account",
+    section: "ACCOUNT",
+    icon: () => (
+      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="12" cy="8" r="4" />
+        <path d="M5 21a7 7 0 0 1 14 0" />
       </svg>
     ),
   },
@@ -238,8 +254,16 @@ export function TopGlassBar() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === "dark";
+  const prefersReducedMotion = useReducedMotion();
   const [query, setQuery] = useState("");
   const [istTime, setIstTime] = useState("—");
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [showSignOutDialog, setShowSignOutDialog] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
+  const signOutDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const update = () => setIstTime(getIstClockAndProgress().clock);
@@ -247,6 +271,72 @@ export function TopGlassBar() {
     const id = setInterval(update, 1000);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!supabaseConfigured) {
+      setAuthReady(true);
+      return;
+    }
+
+    const supabase = createSupabaseBrowserClient();
+    let active = true;
+    supabase.auth.getUser().then(({ data, error }) => {
+      if (!active) return;
+      if (error && error.name !== "AuthSessionMissingError") {
+        setAuthMessage("Unable to check your sign-in session.");
+      }
+      setAccountEmail(data.user?.email ?? null);
+      setAuthReady(true);
+    }).catch(() => {
+      if (!active) return;
+      setAuthMessage("Unable to check your sign-in session.");
+      setAuthReady(true);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAccountEmail(session?.user.email ?? null);
+      setAuthReady(true);
+      setAuthMessage(null);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    const dialog = signOutDialogRef.current;
+    if (showSignOutDialog && dialog && !dialog.open) dialog.showModal();
+  }, [showSignOutDialog]);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError(null);
+    setAuthMessage(null);
+    try {
+      const { error } = await createSupabaseBrowserClient().auth.signOut();
+      if (error) {
+        setSignOutError(error.message);
+        return;
+      }
+      setAccountEmail(null);
+      setShowSignOutDialog(false);
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setSignOutError("Unable to sign out. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
+  const closeSignOutDialog = () => {
+    if (signingOut) return;
+    setSignOutError(null);
+    setShowSignOutDialog(false);
+  };
 
   const handleQuickJump = (e: React.FormEvent) => {
     e.preventDefault();
@@ -361,23 +451,75 @@ export function TopGlassBar() {
             <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
           </Link>
 
-          {/* Author / Owner Chip */}
-          <a
-            href="https://www.linkedin.com/in/sagar-vakharia-869a4b16a/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden sm:flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full bg-white/12 hover:bg-white/20 border border-white/18 transition"
-          >
-            <span className="w-7 h-7 rounded-full bg-gradient-to-br from-sky-400 to-cyan-300 text-slate-950 font-bold text-xs flex items-center justify-center shadow-sm">
-              SV
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/account"
+              title={accountEmail ? `Signed in as ${accountEmail}` : "Sign in or manage your account"}
+              className="flex min-w-0 items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 border border-white/18 transition"
+            >
+              <span className="w-7 h-7 rounded-full bg-gradient-to-br from-sky-400 to-cyan-300 text-slate-950 font-bold text-[10px] flex items-center justify-center shadow-sm shrink-0">
+                {accountEmail ? accountEmail.slice(0, 2).toUpperCase() : "👤"}
+              </span>
+              <span className="leading-tight min-w-0">
+                <span className="block text-xs font-semibold text-white max-w-28 truncate">
+                  {accountEmail ?? (authReady ? "Sign in" : "Account")}
+                </span>
+                <span className="block text-[10px] text-cyan-100/75">
+                  {accountEmail ? "Signed in" : "My Account"}
+                </span>
+              </span>
+            </Link>
+            {accountEmail && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSignOutError(null);
+                  setShowSignOutDialog(true);
+                }}
+                title="Sign out"
+                aria-label="Sign out"
+                className="rounded-full bg-white/12 hover:bg-white/20 border border-white/18 px-2.5 py-2 text-[11px] font-semibold text-white transition disabled:opacity-50"
+              >
+                Sign out
+              </button>
+            )}
+          </div>
+          {authMessage && (
+            <span role="status" title={authMessage} className="max-w-32 truncate text-[10px] text-rose-100">
+              {authMessage}
             </span>
-            <div className="leading-tight">
-              <div className="text-xs font-semibold text-white">Sagar Vakharia</div>
-              <div className="text-[10px] text-cyan-100/75">Owner</div>
-            </div>
-          </a>
+          )}
         </div>
       </div>
+
+      <nav aria-label="Workspace tabs" className="hidden lg:flex glass-topbar rounded-2xl p-1.5 gap-2 w-fit">
+        {[
+          { href: "/", label: "Portfolio" },
+          { href: "/account", label: "My Account" },
+        ].map((tab) => {
+          const active = tab.href === "/" ? pathname === "/" : pathname.startsWith(tab.href);
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              aria-current={active ? "page" : undefined}
+              className={`relative rounded-xl px-5 py-2 text-xs font-semibold transition ${
+                active ? "text-white" : "text-cyan-50/80 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="desktop-workspace-tab"
+                  transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-xl glass-cta-dark"
+                />
+              )}
+              <span className="relative z-10">{tab.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
 
       {/* Mobile & Tablet Symmetrical Glass Tab Bar */}
       <nav
@@ -415,6 +557,120 @@ export function TopGlassBar() {
           })}
         </div>
       </nav>
+
+      <dialog
+        ref={signOutDialogRef}
+        className="glass-confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="sign-out-dialog-title"
+        aria-describedby="sign-out-dialog-description"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeSignOutDialog();
+        }}
+        onClose={() => setShowSignOutDialog(false)}
+      >
+        <AnimatePresence
+          onExitComplete={() => {
+            const dialog = signOutDialogRef.current;
+            if (!showSignOutDialog && dialog?.open) dialog.close();
+          }}
+        >
+          {showSignOutDialog && (
+            <motion.div
+              key="sign-out-dialog"
+              className="fixed inset-0 grid place-items-center overflow-y-auto p-4"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              onClick={closeSignOutDialog}
+            >
+              <motion.section
+                initial={{ opacity: 0, y: 22, scale: 0.92, rotateX: 7 }}
+                animate={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }}
+                exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                transition={{ type: "spring", stiffness: 340, damping: 28, mass: 0.8 }}
+                onClick={(event) => event.stopPropagation()}
+                className="glass-card relative w-full max-w-md overflow-hidden rounded-[28px] p-6 text-slate-900 dark:text-white sm:p-8"
+                style={{ transformPerspective: 900 }}
+              >
+                <motion.div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-cyan-400/25 blur-3xl"
+                  animate={
+                    prefersReducedMotion
+                      ? { opacity: 0.45 }
+                      : { scale: [0.85, 1.12, 0.85], opacity: [0.45, 0.8, 0.45] }
+                  }
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0 }
+                      : { duration: 5, repeat: Infinity, ease: "easeInOut" }
+                  }
+                />
+                <div className="relative">
+                  <motion.div
+                    aria-hidden="true"
+                    initial={{ scale: 0.7, rotate: -18 }}
+                    animate={{ scale: 1, rotate: 0 }}
+                    transition={{ type: "spring", stiffness: 360, damping: 20, delay: 0.06 }}
+                    className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/30 bg-cyan-500/15 text-cyan-700 shadow-[0_8px_24px_-12px_rgba(14,165,233,0.8)] dark:text-cyan-200"
+                  >
+                    <svg
+                      className="h-7 w-7"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M10 17l5-5-5-5" />
+                      <path d="M15 12H3" />
+                      <path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" />
+                    </svg>
+                  </motion.div>
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">
+                    Session control
+                  </p>
+                  <h2 id="sign-out-dialog-title" className="text-xl font-bold sm:text-2xl">
+                    Sign out of your account?
+                  </h2>
+                  <p id="sign-out-dialog-description" className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                    You’ll leave this workspace and need to sign in again to view your portfolio.
+                  </p>
+                  {signOutError && (
+                    <p className="mt-4 rounded-xl border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-sm text-rose-800 dark:text-rose-200" role="alert">
+                      {signOutError}
+                    </p>
+                  )}
+                  <div className="mt-7 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button
+                      type="button"
+                      autoFocus
+                      disabled={signingOut}
+                      onClick={closeSignOutDialog}
+                      className="glass-subcard rounded-full px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-white/80 disabled:opacity-50 dark:text-slate-100 dark:hover:bg-slate-800/80"
+                    >
+                      Stay signed in
+                    </button>
+                    <button
+                      type="button"
+                      disabled={signingOut}
+                      onClick={() => void handleSignOut()}
+                      className="rounded-full border border-rose-400/30 bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-[0_8px_24px_-12px_rgba(225,29,72,0.9)] transition hover:bg-rose-500 disabled:opacity-50"
+                    >
+                      {signingOut ? "Signing out…" : "Sign out"}
+                    </button>
+                  </div>
+                </div>
+              </motion.section>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </dialog>
     </header>
   );
 }

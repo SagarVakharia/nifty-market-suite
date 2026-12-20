@@ -1,17 +1,31 @@
 import { timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
 
-/** Extract a normalized client IP for rate-limiting without trusting raw multi-hop chains blindly. */
+/** Trust forwarding headers only when deployment explicitly guarantees its proxy overwrites them. */
 export function getClientIp(req: NextRequest): string {
+  const isTrustedProxy =
+    process.env.NODE_ENV !== "production" ||
+    process.env.RATE_LIMIT_TRUSTED_PROXY_HEADERS === "true" ||
+    process.env.VERCEL === "1";
+  if (!isTrustedProxy) return "untrusted-proxy";
+
   const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp.slice(0, 64);
+  if (realIp && isIP(realIp)) return realIp;
 
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first.slice(0, 64);
+    const chain = forwarded.split(",").map((part) => part.trim());
+    const configuredHops = Number(process.env.RATE_LIMIT_TRUSTED_PROXY_HOPS ?? 1);
+    const trustedHops =
+      Number.isInteger(configuredHops) && configuredHops >= 1 && configuredHops <= 10
+        ? configuredHops
+        : 1;
+    const clientIndex = Math.max(0, chain.length - trustedHops - 1);
+    const candidate = chain[clientIndex];
+    if (candidate && isIP(candidate)) return candidate;
   }
-  return "local";
+  return process.env.NODE_ENV === "production" ? "unknown" : "local";
 }
 
 /** Validate a URL string is strictly HTTPS (blocks SSRF via file://, http://, or invalid URLs). */

@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Line } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
 import {
@@ -12,6 +13,8 @@ import {
   TiltCard3D,
 } from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import type { BrokerConnectionStatus, BrokerHolding, BrokerId } from "@/lib/brokerTypes";
 import { DATES, STOCKS, type StockItem } from "@/lib/marketData";
 
 ensureChartsRegistered();
@@ -43,6 +46,22 @@ interface PortfolioPayload {
   };
 }
 
+interface CustomerPortfolio {
+  broker: BrokerId;
+  label: string;
+  holdings: BrokerHolding[];
+  error?: string;
+}
+
+const BROKER_LABELS: Record<BrokerId, string> = {
+  upstox: "Upstox",
+  zerodha: "Zerodha Kite",
+  dhan: "Dhan",
+};
+
+const WATCHLIST_PAGE_SIZE = 9;
+const MARKET_WATCHLIST_ENABLED = false;
+
 function fmtPct(v: number) {
   return `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
 }
@@ -52,8 +71,13 @@ function fmtPrice(v: number) {
 }
 
 export default function PortfolioPage() {
+  const router = useRouter();
   const { theme } = useTheme();
   const isDark = theme === "dark";
+  const [portfolioReady, setPortfolioReady] = useState(false);
+  const [portfolioError, setPortfolioError] = useState<string | null>(null);
+  const [customerPortfolios, setCustomerPortfolios] = useState<CustomerPortfolio[]>([]);
+  const [demoAccount, setDemoAccount] = useState(false);
   const [stocks, setStocks] = useState<StockItem[]>(STOCKS);
   const [dates, setDates] = useState<string[]>(DATES);
   const [dataSource, setDataSource] = useState<"live" | "snapshot">("snapshot");
@@ -63,6 +87,14 @@ export default function PortfolioPage() {
   const [activeSector, setActiveSector] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("m1_desc");
+  const [watchlistTickers, setWatchlistTickers] = useState<string[]>(() =>
+    STOCKS.map((stock) => stock.ticker)
+  );
+  const [watchlistLoading, setWatchlistLoading] = useState(true);
+  const [watchlistSaving, setWatchlistSaving] = useState(false);
+  const [watchlistError, setWatchlistError] = useState<string | null>(null);
+  const [watchlistAddInput, setWatchlistAddInput] = useState("");
+  const [watchlistPage, setWatchlistPage] = useState(1);
   const [moverMode, setMoverMode] = useState<"1m" | "1d">("1m");
   const [usdInr, setUsdInr] = useState<{ rate: number; source: string }>({
     rate: 92.9955,
@@ -76,6 +108,115 @@ export default function PortfolioPage() {
     nifty: { price: 25607.2, change1D: -277.0, pct1D: -1.07, date: "Snapshot" },
     vix: { price: 16.55, pct1D: 0 },
   });
+
+  useEffect(() => {
+    let active = true;
+    const loadCustomerPortfolio = async () => {
+      try {
+        const { data: userData, error: authError } = await createSupabaseBrowserClient().auth.getUser();
+        if (authError) throw new Error("Unable to verify your sign-in. Please sign in again.");
+        if (!userData.user) {
+          router.replace("/account");
+          return;
+        }
+
+        const connectionResponse = await fetch("/api/brokers/connections", { cache: "no-store" });
+        const connectionData = (await connectionResponse.json()) as
+          | { connections: BrokerConnectionStatus[]; demoAccount?: boolean }
+          | { error?: string };
+        if (!connectionResponse.ok || !("connections" in connectionData)) {
+          throw new Error(
+            "error" in connectionData && connectionData.error
+              ? connectionData.error
+              : "Unable to load your broker connections."
+          );
+        }
+
+        const activeConnections = connectionData.connections.filter((connection) => connection.connected);
+        if (activeConnections.length === 0) {
+          router.replace("/account");
+          return;
+        }
+
+        const portfolios = await Promise.all(
+          activeConnections.map(async (connection): Promise<CustomerPortfolio> => {
+            const response = await fetch(`/api/brokers/${connection.broker}/holdings`, {
+              cache: "no-store",
+            });
+            const data = (await response.json()) as
+              | { holdings: BrokerHolding[] }
+              | { error?: string };
+            if (!response.ok || !("holdings" in data)) {
+              return {
+                broker: connection.broker,
+                label: BROKER_LABELS[connection.broker],
+                holdings: [],
+                error:
+                  "error" in data && data.error
+                    ? data.error
+                    : "Unable to load this broker's holdings.",
+              };
+            }
+            return {
+              broker: connection.broker,
+              label: BROKER_LABELS[connection.broker],
+              holdings: data.holdings,
+            };
+          })
+        );
+        if (!active) return;
+        setDemoAccount(connectionData.demoAccount === true);
+        setCustomerPortfolios(portfolios);
+        setPortfolioReady(true);
+      } catch (error) {
+        if (!active) return;
+        setPortfolioError(
+          error instanceof Error ? error.message : "Unable to load your portfolio."
+        );
+        setPortfolioReady(true);
+      }
+    };
+
+    loadCustomerPortfolio();
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (!MARKET_WATCHLIST_ENABLED) return;
+    let active = true;
+    const loadWatchlist = async () => {
+      try {
+        const response = await fetch("/api/watchlist", { cache: "no-store" });
+        const data = (await response.json()) as { tickers?: unknown; error?: string };
+        if (
+          !response.ok ||
+          !Array.isArray(data.tickers) ||
+          !data.tickers.every((ticker) => typeof ticker === "string")
+        ) {
+          throw new Error(data.error || "Unable to load your market watchlist.");
+        }
+        if (active) {
+          setWatchlistTickers(data.tickers);
+          setWatchlistError(null);
+        }
+      } catch (error) {
+        if (active) {
+          setWatchlistError(
+            error instanceof Error ? error.message : "Unable to load your market watchlist."
+          );
+        }
+      } finally {
+        if (active) setWatchlistLoading(false);
+      }
+    };
+
+    void loadWatchlist();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const initialQ = new URLSearchParams(window.location.search).get("q");
@@ -126,6 +267,36 @@ export default function PortfolioPage() {
     }
   }, []);
 
+  const saveWatchlist = useCallback(async (tickers: string[]) => {
+    setWatchlistSaving(true);
+    setWatchlistError(null);
+    try {
+      const response = await fetch("/api/watchlist", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tickers }),
+      });
+      const data = (await response.json()) as { tickers?: unknown; error?: string };
+      if (
+        !response.ok ||
+        !Array.isArray(data.tickers) ||
+        !data.tickers.every((ticker) => typeof ticker === "string")
+      ) {
+        throw new Error(data.error || "Unable to save your market watchlist.");
+      }
+      setWatchlistTickers(data.tickers);
+      setWatchlistPage(1);
+      return true;
+    } catch (error) {
+      setWatchlistError(
+        error instanceof Error ? error.message : "Unable to save your market watchlist."
+      );
+      return false;
+    } finally {
+      setWatchlistSaving(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadPortfolio(false);
     const id = setInterval(() => loadPortfolio(false), 60_000);
@@ -152,6 +323,7 @@ export default function PortfolioPage() {
   const filteredStocks = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     const list = stocks.filter((s) => {
+      if (!watchlistTickers.includes(s.ticker)) return false;
       const matchesSector = activeSector === "All" || s.sector === activeSector;
       const matchesSearch =
         !q ||
@@ -168,7 +340,34 @@ export default function PortfolioPage() {
       if (sortKey === "div_desc") return (b.divYield ?? -1) - (a.divYield ?? -1);
       return a.ticker.localeCompare(b.ticker);
     });
-  }, [stocks, activeSector, searchTerm, sortKey]);
+  }, [stocks, watchlistTickers, activeSector, searchTerm, sortKey]);
+
+  useEffect(() => {
+    setWatchlistPage(1);
+  }, [activeSector, searchTerm, sortKey]);
+
+  const watchlistPageCount = Math.max(1, Math.ceil(filteredStocks.length / WATCHLIST_PAGE_SIZE));
+  const currentWatchlistPage = Math.min(watchlistPage, watchlistPageCount);
+  const paginatedStocks = filteredStocks.slice(
+    (currentWatchlistPage - 1) * WATCHLIST_PAGE_SIZE,
+    currentWatchlistPage * WATCHLIST_PAGE_SIZE
+  );
+  const addStockCandidate = (() => {
+    const query = watchlistAddInput.trim().toLowerCase();
+    if (!query) return undefined;
+    const availableStocks = stocks.filter((stock) => !watchlistTickers.includes(stock.ticker));
+    const tickerMatch = availableStocks.find((stock) => stock.ticker.toLowerCase() === query);
+    if (tickerMatch) return tickerMatch;
+    const nameMatches = availableStocks.filter((stock) => stock.name.toLowerCase().includes(query));
+    return nameMatches.length === 1 ? nameMatches[0] : undefined;
+  })();
+
+  const addWatchlistStock = async () => {
+    if (!addStockCandidate || watchlistSaving || watchlistLoading) return;
+    if (await saveWatchlist([...watchlistTickers, addStockCandidate.ticker])) {
+      setWatchlistAddInput("");
+    }
+  };
 
   const getMoverVal = (s: StockItem) => (moverMode === "1m" ? s.pct1M : s.pct1D);
 
@@ -178,6 +377,139 @@ export default function PortfolioPage() {
     { flag: "🇸🇬", name: "STI (SGX)", data: pulse.sti },
     { flag: "🇩🇪", name: "DAX", data: pulse.dax },
   ];
+
+  if (!portfolioReady) {
+    return (
+      <section className="glass-card rounded-[24px] p-6 text-sm text-slate-700 dark:text-slate-200" role="status">
+        Loading your secure portfolio…
+      </section>
+    );
+  }
+
+  if (portfolioError) {
+    return (
+      <section className="glass-card rounded-[24px] p-6 space-y-3">
+        <h1 className="text-xl font-bold text-slate-900 dark:text-white">Unable to load your portfolio</h1>
+        <p className="text-sm text-slate-700 dark:text-slate-200">{portfolioError}</p>
+        <Link href="/account" className="glass-cta-dark inline-flex px-4 py-2 rounded-full text-sm font-semibold">
+          Account and broker connections
+        </Link>
+      </section>
+    );
+  }
+
+  const connectedHoldingsSection = (
+    <section className="glass-card rounded-[22px] p-5 sm:p-6 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              {demoAccount ? "Demo portfolio" : "Your connected holdings"}
+            </h2>
+            {demoAccount && (
+              <span className="rounded-full bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                FICTIONAL SAMPLE DATA
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+            {demoAccount
+              ? "Example holdings for demonstration only. No broker account or live portfolio is connected."
+              : "Read-only holdings loaded from the broker accounts you authorized."}
+          </p>
+        </div>
+        <Link
+          href="/account"
+          className="glass-subcard rounded-full px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white"
+        >
+          Manage broker connections
+        </Link>
+      </div>
+      {customerPortfolios.map((portfolio) => {
+        const marketValue = portfolio.holdings.reduce(
+          (total, holding) => total + (holding.marketValue ?? 0),
+          0
+        );
+        const investedValue = portfolio.holdings.reduce(
+          (total, holding) => total + holding.investedValue,
+          0
+        );
+        const pnl = portfolio.holdings.reduce(
+          (total, holding) => total + (holding.pnl ?? 0),
+          0
+        );
+        return (
+          <div key={portfolio.broker} className="glass-subcard rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-bold text-slate-900 dark:text-white">{portfolio.label}</h3>
+              {!portfolio.error && (
+                <span className="text-xs text-slate-600 dark:text-slate-300">
+                  {portfolio.holdings.length} holdings
+                </span>
+              )}
+            </div>
+            {portfolio.error ? (
+              <p className="text-sm text-rose-700 dark:text-rose-300">{portfolio.error}</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    ["Market value", marketValue],
+                    ["Invested value", investedValue],
+                    ["Unrealized P&L", pnl],
+                  ].map(([label, amount]) => (
+                    <div key={label} className="rounded-xl bg-white/25 dark:bg-slate-950/20 px-3 py-2">
+                      <div className="text-[11px] text-slate-600 dark:text-slate-300">{label}</div>
+                      <div className="font-bold tabular-nums text-slate-900 dark:text-white">
+                        {typeof amount === "number"
+                          ? `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                          : "—"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-white/20">
+                  <table className="w-full min-w-[620px] text-left text-xs">
+                    <thead className="bg-white/25 dark:bg-slate-900/25 text-slate-700 dark:text-slate-200">
+                      <tr>
+                        {["Instrument", "Qty", "Avg. price", "Last price", "Market value", "P&L"].map((heading) => (
+                          <th key={heading} className="px-3 py-2.5 font-semibold">{heading}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {portfolio.holdings.map((holding) => (
+                        <tr key={`${holding.exchange}:${holding.ticker}`} className="border-t border-white/15 text-slate-800 dark:text-slate-100">
+                          <td className="px-3 py-2.5">
+                            <div className="font-bold">{holding.ticker}</div>
+                            <div className="text-[10px] opacity-70">{holding.name}</div>
+                          </td>
+                          <td className="px-3 py-2.5 tabular-nums">{holding.quantity}</td>
+                          <td className="px-3 py-2.5 tabular-nums">{holding.averagePrice.toLocaleString("en-IN", { minimumFractionDigits: 2 })}</td>
+                          <td className="px-3 py-2.5 tabular-nums">{holding.lastPrice?.toLocaleString("en-IN", { minimumFractionDigits: 2 }) ?? "—"}</td>
+                          <td className="px-3 py-2.5 tabular-nums">{holding.marketValue?.toLocaleString("en-IN", { minimumFractionDigits: 2 }) ?? "—"}</td>
+                          <td className={`px-3 py-2.5 tabular-nums ${holding.pnl === null ? "" : holding.pnl >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-rose-700 dark:text-rose-300"}`}>
+                            {holding.pnl?.toLocaleString("en-IN", { minimumFractionDigits: 2 }) ?? "—"}
+                          </td>
+                        </tr>
+                      ))}
+                      {portfolio.holdings.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="px-3 py-4 text-slate-600 dark:text-slate-300">
+                            No holdings were returned by this broker.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
 
   return (
     <div className="space-y-6">
@@ -191,7 +523,7 @@ export default function PortfolioPage() {
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Portfolio Overview
+              Portfolio Dashboard
             </h1>
             <span
               className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${
@@ -207,7 +539,8 @@ export default function PortfolioPage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-800/80 dark:text-cyan-100/75 mt-1 tabular-nums">
-            Live NSE/BSE telemetry · Updated <strong className="text-slate-950 dark:text-white">{lastUpdated}</strong> · Auto-syncs every 60s
+            Your connected holdings and market overview · Updated{" "}
+            <strong className="text-slate-950 dark:text-white">{lastUpdated}</strong> · Market data auto-syncs every 60s
           </p>
         </div>
 
@@ -474,12 +807,14 @@ export default function PortfolioPage() {
         </div>
       </RevealSection>
 
-      {/* Portfolio Holdings Filter & Bento Grid */}
+      {connectedHoldingsSection}
+
+      {MARKET_WATCHLIST_ENABLED && (
       <section className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-wrap">
             <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Portfolio Holdings ({stocks.length} Stocks)
+              Market Watchlist ({watchlistTickers.length} stocks)
             </h2>
             <span className="px-3 py-1 rounded-full text-xs font-semibold glass-card text-sky-800 dark:text-sky-300">
               1M Series · Through {dates.at(-1) ?? "Latest"}
@@ -506,6 +841,65 @@ export default function PortfolioPage() {
               <option value="name_asc" className="text-slate-900">Sort: Ticker (A → Z)</option>
             </select>
           </div>
+        </div>
+
+        <div className="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Customize your watchlist</h3>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+              Track stocks separately from your broker holdings. Your choices are saved to your account.
+            </p>
+          </div>
+          <form
+            className="flex flex-col sm:flex-row gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void addWatchlistStock();
+            }}
+          >
+            <input
+              type="search"
+              list="watchlist-stock-catalog"
+              value={watchlistAddInput}
+              onChange={(event) => setWatchlistAddInput(event.target.value)}
+              placeholder="Find a stock by ticker or company name"
+              aria-label="Find a stock to add to your watchlist"
+              disabled={watchlistLoading || watchlistSaving || Boolean(watchlistError)}
+              className="min-w-0 flex-1 px-4 py-2.5 text-sm glass-pill-track rounded-xl text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-50"
+            />
+            <datalist id="watchlist-stock-catalog">
+              {stocks
+                .filter((stock) => !watchlistTickers.includes(stock.ticker))
+                .map((stock) => (
+                  <option key={stock.ticker} value={stock.ticker} label={stock.name} />
+                ))}
+            </datalist>
+            <button
+              type="submit"
+              disabled={!addStockCandidate || watchlistLoading || watchlistSaving || Boolean(watchlistError)}
+              className="glass-cta-dark rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {watchlistSaving ? "Saving…" : "＋ Add stock"}
+            </button>
+          </form>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Choose from the stocks currently supported by this market dashboard.
+          </p>
+          {watchlistAddInput.trim() && !addStockCandidate && !watchlistLoading && !watchlistError && (
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              No new supported stock matches that entry. Select a ticker from the suggestions.
+            </p>
+          )}
+          {watchlistError && (
+            <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+              {watchlistError} Check that the user watchlist migration has been applied, then reload.
+            </p>
+          )}
+          {watchlistLoading && (
+            <p role="status" className="text-xs text-slate-600 dark:text-slate-300">
+              Loading your saved watchlist…
+            </p>
+          )}
         </div>
 
         {/* Frosted Segmented Sector Pill Track */}
@@ -537,13 +931,15 @@ export default function PortfolioPage() {
           })}
         </div>
 
-        {filteredStocks.length === 0 ? (
+        {watchlistError ? null : filteredStocks.length === 0 ? (
           <div className="text-center py-14 glass-card rounded-[22px] text-slate-600 dark:text-slate-300 text-sm">
-            No matching stocks found. Try clearing your search or selecting &ldquo;All&rdquo; sectors.
+            {watchlistTickers.length === 0
+              ? "Your watchlist is empty. Add a stock above to start tracking it."
+              : "No matching stocks found. Try clearing your search or selecting “All” sectors."}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {filteredStocks.map((s, idx) => {
+            {paginatedStocks.map((s, idx) => {
               const up1M = s.pct1M >= 0;
               const up1D = s.pct1D >= 0;
               const stroke = up1M ? "#0ea5e9" : "#f43f5e";
@@ -564,7 +960,8 @@ export default function PortfolioPage() {
                 >
                   <div>
                     <div className="flex items-start justify-between gap-3">
-                      <div>
+                      <div className="flex min-w-0 items-start gap-2">
+                        <div>
                         <div className="flex items-center gap-2">
                           <h3 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">{s.ticker}</h3>
                           <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full glass-subcard text-slate-700 dark:text-slate-300">
@@ -572,6 +969,19 @@ export default function PortfolioPage() {
                           </span>
                         </div>
                         <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{s.name}</p>
+                        </div>
+                        <button
+                          type="button"
+                        disabled={watchlistLoading || watchlistSaving || Boolean(watchlistError)}
+                          onClick={() => {
+                            void saveWatchlist(watchlistTickers.filter((ticker) => ticker !== s.ticker));
+                          }}
+                          aria-label={`Remove ${s.ticker} from watchlist`}
+                          title={`Remove ${s.ticker}`}
+                          className="shrink-0 rounded-full border border-slate-300/60 dark:border-white/15 px-2.5 py-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300 transition hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
                       </div>
 
                       <div className="text-right">
@@ -694,7 +1104,54 @@ export default function PortfolioPage() {
             })}
           </div>
         )}
+        {!watchlistError && filteredStocks.length > 0 && (
+          <nav
+            aria-label="Market watchlist pages"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 glass-card rounded-2xl px-4 py-3"
+          >
+            <p className="text-xs text-slate-600 dark:text-slate-300" aria-live="polite">
+              Showing {(currentWatchlistPage - 1) * WATCHLIST_PAGE_SIZE + 1}–
+              {Math.min(currentWatchlistPage * WATCHLIST_PAGE_SIZE, filteredStocks.length)} of{" "}
+              {filteredStocks.length} stocks
+            </p>
+            <div className="flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setWatchlistPage((page) => Math.max(1, page - 1))}
+                disabled={currentWatchlistPage <= 1}
+                className="rounded-full px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-white/50 dark:hover:bg-slate-800/60 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                ← Previous
+              </button>
+              {Array.from({ length: watchlistPageCount }, (_, index) => index + 1).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setWatchlistPage(page)}
+                  aria-label={`Page ${page}`}
+                  aria-current={page === currentWatchlistPage ? "page" : undefined}
+                  className={`h-9 min-w-9 rounded-full px-3 text-xs font-bold transition ${
+                    page === currentWatchlistPage
+                      ? "glass-cta-dark text-white shadow-lg shadow-sky-900/20"
+                      : "text-slate-700 dark:text-slate-200 hover:bg-white/50 dark:hover:bg-slate-800/60"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setWatchlistPage((page) => Math.min(watchlistPageCount, page + 1))}
+                disabled={currentWatchlistPage >= watchlistPageCount}
+                className="rounded-full px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-white/50 dark:hover:bg-slate-800/60 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next →
+              </button>
+            </div>
+          </nav>
+        )}
       </section>
+      )}
     </div>
   );
 }

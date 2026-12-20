@@ -14,7 +14,6 @@ export function MotionShell({ children }: { children: React.ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen w-full max-w-full overflow-x-hidden flex flex-col">
-        {/* Ambient ocean-teal & cyan depth orbs behind frosted glass panels */}
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"

@@ -5,7 +5,7 @@ import { getClientIp, getSafeHttpsUrl } from "@/lib/security";
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_PUBLIC_RPM ?? 30);
-  const limit = checkRateLimit(ip, Number.isFinite(rpm) ? rpm : 30);
+  const limit = await checkRateLimit(`fx:${ip}`, Number.isFinite(rpm) ? rpm : 30);
   if (!limit.allowed) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
   }
