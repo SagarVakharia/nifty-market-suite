@@ -101,7 +101,7 @@ export async function checkRateLimit(
     p_window_seconds: Math.ceil(windowMs / 1000),
   });
   if (error) {
-    console.error("[Rate limit enforcement failed]", error.code ?? "unknown");
+    console.error("[Rate limit enforcement failed]", error.code ?? "unknown", error.message);
     throw new Error("Unable to enforce API rate limits.");
   }
   const result = Array.isArray(data) ? data[0] : null;
@@ -127,7 +127,7 @@ export async function getAuthLoginRetryAfter(email: string): Promise<number> {
     p_account_hash: accountHash,
   });
   if (error) {
-    console.error("[Authentication backoff check failed]", error.code ?? "unknown");
+    console.error("[Authentication backoff check failed]", error.code ?? "unknown", error.message);
     throw new Error("Unable to enforce authentication backoff.");
   }
   if (typeof data !== "number" || !Number.isFinite(data)) {
@@ -150,7 +150,7 @@ export async function recordAuthLoginAttempt(email: string, succeeded: boolean):
     p_succeeded: succeeded,
   });
   if (error) {
-    console.error("[Authentication attempt record failed]", error.code ?? "unknown");
+    console.error("[Authentication attempt record failed]", error.code ?? "unknown", error.message);
     throw new Error("Unable to record authentication attempt.");
   }
 }

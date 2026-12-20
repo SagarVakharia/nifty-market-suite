@@ -75,7 +75,9 @@ export async function POST(req: NextRequest) {
     }
     console.error(
       "[Auth Login] Authentication request failed.",
-      error instanceof Error ? error.name : "Unknown error"
+      error instanceof Error
+        ? { name: error.name, message: error.message }
+        : { name: "Unknown error" }
     );
     return NextResponse.json(
       { error: "Sign-in is temporarily unavailable. Please try again." },
