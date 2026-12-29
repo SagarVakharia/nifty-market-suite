@@ -5,8 +5,18 @@ interface ClientCacheEntry {
   data: unknown;
 }
 
-const clientResponseCache = new Map<string, ClientCacheEntry>();
-const clientInFlight = new Map<string, Promise<unknown>>();
+const globalForClientCache = globalThis as typeof globalThis & {
+  __niftyClientResponseCache?: Map<string, ClientCacheEntry>;
+  __niftyClientInFlight?: Map<string, Promise<unknown>>;
+};
+
+const clientResponseCache =
+  globalForClientCache.__niftyClientResponseCache ?? new Map<string, ClientCacheEntry>();
+const clientInFlight =
+  globalForClientCache.__niftyClientInFlight ?? new Map<string, Promise<unknown>>();
+
+globalForClientCache.__niftyClientResponseCache = clientResponseCache;
+globalForClientCache.__niftyClientInFlight = clientInFlight;
 
 export class ClientFetchError extends Error {
   readonly status: number;
@@ -20,7 +30,7 @@ export class ClientFetchError extends Error {
 
 /**
  * Deduplicates concurrent in-flight GET fetches and caches recent JSON responses
- * across tab navigations (e.g. Portfolio <-> Sectors, Global <-> BTST).
+ * across tab navigations (e.g. Portfolio <-> Sectors, Global <-> BTST) and React StrictMode.
  */
 export async function cachedJsonFetch<T>(
   baseUrl: string,

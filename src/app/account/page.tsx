@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/AuthProvider";
 import {
   cachedJsonFetch,
   invalidateClientApiCache,
 } from "@/lib/clientApiCache";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { BrokerConnectionStatus, BrokerHolding, BrokerId } from "@/lib/brokerTypes";
 
 interface HoldingsResponse {
@@ -33,10 +33,6 @@ const BROKERS: Array<{ id: BrokerId; label: string; description: string }> = [
   },
 ];
 
-const supabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-);
-
 function formatCurrency(value: number | null) {
   if (value === null) return "Not available";
   return `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -44,9 +40,14 @@ function formatCurrency(value: number | null) {
 
 export default function AccountPage() {
   const router = useRouter();
+  const {
+    email: userEmail,
+    ready: authReady,
+    authError,
+    configured: supabaseConfigured,
+  } = useAuth();
+  const authChecking = !authReady;
   const [dhanClientId, setDhanClientId] = useState("");
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [authChecking, setAuthChecking] = useState(true);
   const [connections, setConnections] = useState<BrokerConnectionStatus[]>([]);
   const [holdingsByBroker, setHoldingsByBroker] = useState<Partial<Record<BrokerId, BrokerHolding[]>>>({});
   const [demoAccount, setDemoAccount] = useState(false);
@@ -62,7 +63,7 @@ export default function AccountPage() {
     if (force) invalidateClientApiCache("/api/brokers");
     const connectionData = await cachedJsonFetch<
       { connections: BrokerConnectionStatus[]; demoAccount?: boolean } | { error?: string }
-    >("/api/brokers/connections", { ttlMs: 20_000, force }).catch(() => null);
+    >("/api/brokers/connections", { ttlMs: 60_000, force }).catch(() => null);
     if (!connectionData || !("connections" in connectionData)) {
       setConnections([]);
       setHoldingsByBroker({});
@@ -85,7 +86,7 @@ export default function AccountPage() {
         try {
           const data = await cachedJsonFetch<HoldingsResponse | { error?: string }>(
             `/api/brokers/${connection.broker}/holdings`,
-            { ttlMs: 20_000, force }
+            { ttlMs: 60_000, force }
           );
           if (!("holdings" in data)) {
             const label = BROKERS.find((broker) => broker.id === connection.broker)?.label ?? connection.broker;
@@ -116,59 +117,17 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
-    if (!supabaseConfigured) {
-      setAuthChecking(false);
+    if (!supabaseConfigured || !authReady) return;
+    if (authError) {
+      setStatus("Unable to check your sign-in session.");
       return;
     }
-    const supabase = createSupabaseBrowserClient();
-    let active = true;
-    supabase.auth.getUser().then(({ data, error }) => {
-      if (!active) return;
-      if (error && error.name !== "AuthSessionMissingError") {
-        setStatus("Unable to check your sign-in session.");
-        setAuthChecking(false);
-        return;
-      }
-      if (!data.user) {
-        router.replace("/login?next=%2Faccount");
-        return;
-      }
-      setUserEmail(data.user.email ?? null);
-      setAuthChecking(false);
-    }).catch(() => {
-      if (!active) return;
-      setStatus("Unable to check your sign-in session.");
-      setAuthChecking(false);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session?.user) {
-        setUserEmail(null);
-        router.replace("/login?next=%2Faccount");
-        return;
-      }
-      setUserEmail(session.user.email ?? null);
-      setAuthChecking(false);
-      setConnections([]);
-      setHoldingsByBroker({});
-      setDemoAccount(false);
-    });
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, [router]);
-
-  useEffect(() => {
-    if (userEmail) {
-      refreshPortfolio().catch(() => setStatus("Unable to load your connected portfolios."));
-    } else {
-      setConnections([]);
-      setHoldingsByBroker({});
+    if (!userEmail) {
+      router.replace("/login?next=%2Faccount");
+      return;
     }
-  }, [refreshPortfolio, userEmail]);
+    refreshPortfolio().catch(() => setStatus("Unable to load your connected portfolios."));
+  }, [authError, authReady, refreshPortfolio, router, supabaseConfigured, userEmail]);
 
   const handleConnect = async (broker: BrokerId) => {
     if (broker === "dhan" && !/^[A-Za-z0-9]{4,24}$/.test(dhanClientId.trim())) {

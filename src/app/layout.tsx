@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppFrame } from "@/components/AppFrame";
+import { AuthProvider } from "@/components/AuthProvider";
 import { MotionShell } from "@/components/MotionPrimitives";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
@@ -27,9 +28,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-screen antialiased flex flex-col overflow-x-hidden">
         <ThemeProvider>
-          <MotionShell>
-            <AppFrame>{children}</AppFrame>
-          </MotionShell>
+          <AuthProvider>
+            <MotionShell>
+              <AppFrame>{children}</AppFrame>
+            </MotionShell>
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>

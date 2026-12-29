@@ -5,12 +5,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatedBarFill, LivePulseDot } from "@/components/MotionPrimitives";
+import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
-
-const supabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-);
+import { invalidateClientApiCache } from "@/lib/clientApiCache";
+import {
+  createSupabaseBrowserClient,
+  invalidateCachedAuthUser,
+} from "@/lib/supabase/browser";
 
 interface NavItem {
   href: string;
@@ -154,7 +155,7 @@ export function SidebarNav() {
     >
       <div className="space-y-5 overflow-y-auto pr-0.5">
         {/* Brand Block */}
-        <Link href="/" className="flex items-center gap-3 px-1.5 py-1 group">
+        <Link href="/" prefetch={false} className="flex items-center gap-3 px-1.5 py-1 group">
           <motion.span
             whileHover={{ rotate: 10, scale: 1.06 }}
             transition={{ type: "spring", stiffness: 360, damping: 18 }}
@@ -189,6 +190,7 @@ export function SidebarNav() {
                       <Link
                         key={item.href}
                         href={item.href}
+                        prefetch={false}
                         aria-current={active ? "page" : undefined}
                         className={`relative flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-medium transition ${
                           active
@@ -253,16 +255,14 @@ export function TopGlassBar() {
   const pathname = usePathname() || "/";
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { email: accountEmail, ready: authReady, authError: authMessage } = useAuth();
   const isDark = theme === "dark";
   const prefersReducedMotion = useReducedMotion();
   const [query, setQuery] = useState("");
   const [istTime, setIstTime] = useState("—");
-  const [accountEmail, setAccountEmail] = useState<string | null>(null);
-  const [authReady, setAuthReady] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
-  const [authMessage, setAuthMessage] = useState<string | null>(null);
   const signOutDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -273,40 +273,6 @@ export function TopGlassBar() {
   }, []);
 
   useEffect(() => {
-    if (!supabaseConfigured) {
-      setAuthReady(true);
-      return;
-    }
-
-    const supabase = createSupabaseBrowserClient();
-    let active = true;
-    supabase.auth.getUser().then(({ data, error }) => {
-      if (!active) return;
-      if (error && error.name !== "AuthSessionMissingError") {
-        setAuthMessage("Unable to check your sign-in session.");
-      }
-      setAccountEmail(data.user?.email ?? null);
-      setAuthReady(true);
-    }).catch(() => {
-      if (!active) return;
-      setAuthMessage("Unable to check your sign-in session.");
-      setAuthReady(true);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAccountEmail(session?.user.email ?? null);
-      setAuthReady(true);
-      setAuthMessage(null);
-    });
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  useEffect(() => {
     const dialog = signOutDialogRef.current;
     if (showSignOutDialog && dialog && !dialog.open) dialog.showModal();
   }, [showSignOutDialog]);
@@ -314,14 +280,14 @@ export function TopGlassBar() {
   const handleSignOut = async () => {
     setSigningOut(true);
     setSignOutError(null);
-    setAuthMessage(null);
     try {
       const { error } = await createSupabaseBrowserClient().auth.signOut();
       if (error) {
         setSignOutError(error.message);
         return;
       }
-      setAccountEmail(null);
+      invalidateCachedAuthUser();
+      invalidateClientApiCache();
       setShowSignOutDialog(false);
       router.replace("/login");
       router.refresh();
@@ -441,6 +407,7 @@ export function TopGlassBar() {
           {/* Telegram Alert Shortcut Pill */}
           <Link
             href="/research"
+            prefetch={false}
             title="Daily Telegram Alerts & Swing Sheet"
             className="relative w-9 h-9 rounded-full bg-white/95 hover:bg-white text-slate-900 flex items-center justify-center shadow-sm transition shrink-0"
           >
@@ -454,6 +421,7 @@ export function TopGlassBar() {
           <div className="flex items-center gap-1.5">
             <Link
               href="/account"
+              prefetch={false}
               title={accountEmail ? `Signed in as ${accountEmail}` : "Sign in or manage your account"}
               className="flex min-w-0 items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-white/12 hover:bg-white/20 border border-white/18 transition"
             >
@@ -502,6 +470,7 @@ export function TopGlassBar() {
             <Link
               key={tab.href}
               href={tab.href}
+              prefetch={false}
               aria-current={active ? "page" : undefined}
               className={`relative rounded-xl px-5 py-2 text-xs font-semibold transition ${
                 active ? "text-white" : "text-cyan-50/80 hover:bg-white/10 hover:text-white"
@@ -535,6 +504,7 @@ export function TopGlassBar() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 aria-current={active ? "page" : undefined}
                 className={`relative min-w-0 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border transition ${isFeaturedSpan} ${
                   active

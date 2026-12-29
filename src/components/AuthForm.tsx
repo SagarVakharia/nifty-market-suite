@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { invalidateClientApiCache } from "@/lib/clientApiCache";
+import {
+  createSupabaseBrowserClient,
+  invalidateCachedAuthUser,
+} from "@/lib/supabase/browser";
 
 const supabaseConfigured = Boolean(
   process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -83,6 +87,8 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
           setStatus("Authentication succeeded, but the session could not be saved. Please sign in again.");
           return;
         }
+        invalidateCachedAuthUser();
+        invalidateClientApiCache();
         router.replace(getNextPath());
         router.refresh();
       } else if (isSignUp && result.needsEmailConfirmation === true) {

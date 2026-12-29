@@ -12,12 +12,13 @@ import {
   RevealSection,
   TiltCard3D,
 } from "@/components/MotionPrimitives";
+import { useAuth } from "@/components/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
 import {
   cachedJsonFetch,
+  invalidateClientApiCache,
   startVisibilityAwareInterval,
 } from "@/lib/clientApiCache";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { BrokerConnectionStatus, BrokerHolding, BrokerId } from "@/lib/brokerTypes";
 import { DATES, STOCKS, type StockItem } from "@/lib/marketData";
 
@@ -77,6 +78,7 @@ function fmtPrice(v: number) {
 export default function PortfolioPage() {
   const router = useRouter();
   const { theme } = useTheme();
+  const { user: authUser, ready: authReady, authError: sharedAuthError } = useAuth();
   const isDark = theme === "dark";
   const [portfolioReady, setPortfolioReady] = useState(false);
   const [portfolioError, setPortfolioError] = useState<string | null>(null);
@@ -114,19 +116,23 @@ export default function PortfolioPage() {
   });
 
   useEffect(() => {
+    if (!authReady) return;
+    if (sharedAuthError) {
+      setPortfolioError("Unable to verify your sign-in. Please sign in again.");
+      setPortfolioReady(true);
+      return;
+    }
+    if (!authUser) {
+      router.replace("/account");
+      return;
+    }
+
     let active = true;
     const loadCustomerPortfolio = async () => {
       try {
-        const { data: userData, error: authError } = await createSupabaseBrowserClient().auth.getUser();
-        if (authError) throw new Error("Unable to verify your sign-in. Please sign in again.");
-        if (!userData.user) {
-          router.replace("/account");
-          return;
-        }
-
         const connectionData = await cachedJsonFetch<
           { connections: BrokerConnectionStatus[]; demoAccount?: boolean } | { error?: string }
-        >("/api/brokers/connections", { ttlMs: 20_000 }).catch((err) => {
+        >("/api/brokers/connections", { ttlMs: 60_000 }).catch((err) => {
           throw err;
         });
         if (!("connections" in connectionData)) {
@@ -148,7 +154,7 @@ export default function PortfolioPage() {
             try {
               const data = await cachedJsonFetch<{ holdings: BrokerHolding[] } | { error?: string }>(
                 `/api/brokers/${connection.broker}/holdings`,
-                { ttlMs: 20_000 }
+                { ttlMs: 60_000 }
               );
               if (!("holdings" in data)) {
                 return {
@@ -196,17 +202,17 @@ export default function PortfolioPage() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [authReady, authUser, router, sharedAuthError]);
 
   useEffect(() => {
     if (!MARKET_WATCHLIST_ENABLED) return;
     let active = true;
     const loadWatchlist = async () => {
       try {
-        const response = await fetch("/api/watchlist", { cache: "no-store" });
-        const data = (await response.json()) as { tickers?: unknown; error?: string };
+        const data = await cachedJsonFetch<{ tickers?: unknown; error?: string }>("/api/watchlist", {
+          ttlMs: 60_000,
+        });
         if (
-          !response.ok ||
           !Array.isArray(data.tickers) ||
           !data.tickers.every((ticker) => typeof ticker === "string")
         ) {
@@ -300,6 +306,7 @@ export default function PortfolioPage() {
       }
       setWatchlistTickers(data.tickers);
       setWatchlistPage(1);
+      invalidateClientApiCache("/api/watchlist");
       return true;
     } catch (error) {
       setWatchlistError(
