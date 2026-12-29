@@ -7,6 +7,7 @@ import {
   type ResearchPick,
   type StockItem,
 } from "@/lib/marketData";
+import { getCachedValue } from "@/lib/cache";
 import { getSafeHttpsUrl } from "@/lib/security";
 
 export interface YahooQuoteResult {
@@ -209,96 +210,109 @@ export async function fetchLiveUsdInr(forceRefresh = false): Promise<{
   source: "live" | "snapshot";
   updatedAt: string;
 }> {
-  try {
-    const url = getSafeHttpsUrl(process.env.FX_API_URL, "https://open.er-api.com/v6/latest/USD");
-    const res = await fetch(url, {
-      cache: forceRefresh ? "no-store" : "default",
-      next: forceRefresh ? undefined : { revalidate: 30 },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!res.ok) throw new Error("FX error");
-    const data = await res.json();
-    const inr = Number(data?.rates?.INR);
-    if (!Number.isFinite(inr) || inr < 50 || inr > 150) throw new Error("Invalid FX");
-    return { rate: +inr.toFixed(4), source: "live", updatedAt: new Date().toISOString() };
-  } catch {
-    return { rate: 92.9955, source: "snapshot", updatedAt: "2026-11-29T00:30:00Z" };
-  }
+  return getCachedValue(
+    "market:fx:usdinr:v1",
+    60,
+    async () => {
+      try {
+        const url = getSafeHttpsUrl(process.env.FX_API_URL, "https://open.er-api.com/v6/latest/USD");
+        const res = await fetch(url, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!res.ok) throw new Error("FX error");
+        const data = await res.json();
+        const inr = Number(data?.rates?.INR);
+        if (!Number.isFinite(inr) || inr < 50 || inr > 150) throw new Error("Invalid FX");
+        return { rate: +inr.toFixed(4), source: "live", updatedAt: new Date().toISOString() };
+      } catch {
+        return { rate: 92.9955, source: "snapshot", updatedAt: "2026-11-29T00:30:00Z" };
+      }
+    },
+    { forceRefresh, minRefreshSec: 5 }
+  );
 }
 
 export async function getLivePortfolio(forceRefresh = false) {
-  const stockQuotes = await Promise.all(
-    STOCKS.map((s) => fetchYahooChart(SYMBOL_MAP[s.ticker] ?? `${s.ticker}.NS`, forceRefresh))
-  );
+  return getCachedValue(
+    "market:portfolio:v1",
+    45,
+    async () => {
+      const stockQuotes = await Promise.all(
+        STOCKS.map((s) => fetchYahooChart(SYMBOL_MAP[s.ticker] ?? `${s.ticker}.NS`, forceRefresh))
+      );
 
-  let liveCount = 0;
-  let latestMarketTime: string | null = null;
-  let sharedLabels = DATES;
+      let liveCount = 0;
+      let latestMarketTime: string | null = null;
+      let sharedLabels = DATES;
 
-  const stocks: StockItem[] = STOCKS.map((base, idx) => {
-    const q = stockQuotes[idx];
-    if (!q) return base;
-    liveCount++;
-    if (q.marketTime && (!latestMarketTime || q.marketTime > latestMarketTime)) {
-      latestMarketTime = q.marketTime;
-    }
-    if (q.labels.length >= 10) {
-      sharedLabels = q.labels;
-    }
-    return {
-      ...base,
-      price: q.price,
-      prevClose: q.prevClose,
-      change1D: q.change1D,
-      pct1D: q.pct1D,
-      change1M: q.change1M,
-      pct1M: q.pct1M,
-      low52: q.low52,
-      high52: q.high52,
-      series: q.series.length >= 2 ? q.series : base.series,
-    };
-  });
+      const stocks: StockItem[] = STOCKS.map((base, idx) => {
+        const q = stockQuotes[idx];
+        if (!q) return base;
+        liveCount++;
+        if (q.marketTime && (!latestMarketTime || q.marketTime > latestMarketTime)) {
+          latestMarketTime = q.marketTime;
+        }
+        if (q.labels.length >= 10) {
+          sharedLabels = q.labels;
+        }
+        return {
+          ...base,
+          price: q.price,
+          prevClose: q.prevClose,
+          change1D: q.change1D,
+          pct1D: q.pct1D,
+          change1M: q.change1M,
+          pct1M: q.pct1M,
+          low52: q.low52,
+          high52: q.high52,
+          series: q.series.length >= 2 ? q.series : base.series,
+        };
+      });
 
-  const [sp500, nasdaq, dax, sti, nifty, vix, fx] = await Promise.all([
-    fetchYahooChart("^GSPC", forceRefresh),
-    fetchYahooChart("^IXIC", forceRefresh),
-    fetchYahooChart("^GDAXI", forceRefresh),
-    fetchYahooChart("^STI", forceRefresh),
-    fetchYahooChart("^NSEI", forceRefresh),
-    fetchYahooChart("^INDIAVIX", forceRefresh),
-    fetchLiveUsdInr(forceRefresh),
-  ]);
+      const [sp500, nasdaq, dax, sti, nifty, vix, fx] = await Promise.all([
+        fetchYahooChart("^GSPC", forceRefresh),
+        fetchYahooChart("^IXIC", forceRefresh),
+        fetchYahooChart("^GDAXI", forceRefresh),
+        fetchYahooChart("^STI", forceRefresh),
+        fetchYahooChart("^NSEI", forceRefresh),
+        fetchYahooChart("^INDIAVIX", forceRefresh),
+        fetchLiveUsdInr(forceRefresh),
+      ]);
 
-  return {
-    stocks,
-    dates: sharedLabels,
-    liveCount,
-    totalCount: STOCKS.length,
-    source: liveCount > 0 ? ("live" as const) : ("snapshot" as const),
-    marketTime: latestMarketTime,
-    fetchedAt: new Date().toISOString(),
-    fx,
-    pulse: {
-      sp500: sp500
-        ? { price: sp500.price, change1D: sp500.change1D, pct1D: sp500.pct1D, date: sp500.labels.at(-1) ?? "Live" }
-        : { price: 7297.49, change1D: 114.71, pct1D: 1.6, date: "Nov 27" },
-      nasdaq: nasdaq
-        ? { price: nasdaq.price, change1D: nasdaq.change1D, pct1D: nasdaq.pct1D, date: nasdaq.labels.at(-1) ?? "Live" }
-        : { price: 24129.5, change1D: 543.7, pct1D: 2.31, date: "Nov 27" },
-      sti: sti
-        ? { price: sti.price, change1D: sti.change1D, pct1D: sti.pct1D, date: sti.labels.at(-1) ?? "Live" }
-        : { price: 4995.23, change1D: 32.59, pct1D: 0.66, date: "Nov 27" },
-      dax: dax
-        ? { price: dax.price, change1D: dax.change1D, pct1D: dax.pct1D, date: dax.labels.at(-1) ?? "Live" }
-        : { price: 25441.24, change1D: 225.72, pct1D: 0.9, date: "Nov 27" },
-      nifty: nifty
-        ? { price: nifty.price, change1D: nifty.change1D, pct1D: nifty.pct1D, date: nifty.labels.at(-1) ?? "Live" }
-        : { price: 25607.2, change1D: -277.0, pct1D: -1.07, date: "Nov 27" },
-      vix: vix
-        ? { price: vix.price, pct1D: vix.pct1D }
-        : { price: 16.55, pct1D: 0 },
+      return {
+        stocks,
+        dates: sharedLabels,
+        liveCount,
+        totalCount: STOCKS.length,
+        source: liveCount > 0 ? ("live" as const) : ("snapshot" as const),
+        marketTime: latestMarketTime,
+        fetchedAt: new Date().toISOString(),
+        fx,
+        pulse: {
+          sp500: sp500
+            ? { price: sp500.price, change1D: sp500.change1D, pct1D: sp500.pct1D, date: sp500.labels.at(-1) ?? "Live" }
+            : { price: 7297.49, change1D: 114.71, pct1D: 1.6, date: "Nov 27" },
+          nasdaq: nasdaq
+            ? { price: nasdaq.price, change1D: nasdaq.change1D, pct1D: nasdaq.pct1D, date: nasdaq.labels.at(-1) ?? "Live" }
+            : { price: 24129.5, change1D: 543.7, pct1D: 2.31, date: "Nov 27" },
+          sti: sti
+            ? { price: sti.price, change1D: sti.change1D, pct1D: sti.pct1D, date: sti.labels.at(-1) ?? "Live" }
+            : { price: 4995.23, change1D: 32.59, pct1D: 0.66, date: "Nov 27" },
+          dax: dax
+            ? { price: dax.price, change1D: dax.change1D, pct1D: dax.pct1D, date: dax.labels.at(-1) ?? "Live" }
+            : { price: 25441.24, change1D: 225.72, pct1D: 0.9, date: "Nov 27" },
+          nifty: nifty
+            ? { price: nifty.price, change1D: nifty.change1D, pct1D: nifty.pct1D, date: nifty.labels.at(-1) ?? "Live" }
+            : { price: 25607.2, change1D: -277.0, pct1D: -1.07, date: "Nov 27" },
+          vix: vix
+            ? { price: vix.price, pct1D: vix.pct1D }
+            : { price: 16.55, pct1D: 0 },
+        },
+      };
     },
-  };
+    { forceRefresh, minRefreshSec: 5 }
+  );
 }
 
 function toIndexQuote(
@@ -332,116 +346,123 @@ function toIndexQuote(
 }
 
 export async function getLiveMarketOverview(forceRefresh = false) {
-  const [sp500, nasdaq, dax, sti, nifty, sensex, vix, fxSeries, fxSpot] = await Promise.all([
-    fetchYahooChart("^GSPC", forceRefresh),
-    fetchYahooChart("^IXIC", forceRefresh),
-    fetchYahooChart("^GDAXI", forceRefresh),
-    fetchYahooChart("^STI", forceRefresh),
-    fetchYahooChart("^NSEI", forceRefresh),
-    fetchYahooChart("^BSESN", forceRefresh),
-    fetchYahooChart("^INDIAVIX", forceRefresh),
-    fetchYahooChart("USDINR=X", forceRefresh),
-    fetchLiveUsdInr(forceRefresh),
-  ]);
+  return getCachedValue(
+    "market:overview:v1",
+    45,
+    async () => {
+      const [sp500, nasdaq, dax, sti, nifty, sensex, vix, fxSeries, fxSpot] = await Promise.all([
+        fetchYahooChart("^GSPC", forceRefresh),
+        fetchYahooChart("^IXIC", forceRefresh),
+        fetchYahooChart("^GDAXI", forceRefresh),
+        fetchYahooChart("^STI", forceRefresh),
+        fetchYahooChart("^NSEI", forceRefresh),
+        fetchYahooChart("^BSESN", forceRefresh),
+        fetchYahooChart("^INDIAVIX", forceRefresh),
+        fetchYahooChart("USDINR=X", forceRefresh),
+        fetchLiveUsdInr(forceRefresh),
+      ]);
 
-  return {
-    fetchedAt: new Date().toISOString(),
-    source: sp500 || nifty ? ("live" as const) : ("snapshot" as const),
-    fx: {
-      rate: fxSpot.rate,
-      source: fxSpot.source,
-      updatedAt: fxSpot.updatedAt,
-      pct1D: fxSeries?.pct1D ?? 0.59,
-      labels: fxSeries?.labels.length ? fxSeries.labels : GLOBAL_CHARTS_DATA.fx.labels,
-      values: fxSeries?.series.length ? fxSeries.series : GLOBAL_CHARTS_DATA.fx.values,
+      return {
+        fetchedAt: new Date().toISOString(),
+        source: sp500 || nifty ? ("live" as const) : ("snapshot" as const),
+        fx: {
+          rate: fxSpot.rate,
+          source: fxSpot.source,
+          updatedAt: fxSpot.updatedAt,
+          pct1D: fxSeries?.pct1D ?? 0.59,
+          labels: fxSeries?.labels.length ? fxSeries.labels : GLOBAL_CHARTS_DATA.fx.labels,
+          values: fxSeries?.series.length ? fxSeries.series : GLOBAL_CHARTS_DATA.fx.values,
+        },
+        indices: {
+          sp500: toIndexQuote(sp500, {
+            symbol: "^GSPC",
+            name: "S&P 500",
+            price: 7297.49,
+            prevClose: 7182.78,
+            change1D: 114.71,
+            pct1D: 1.6,
+            labels: GLOBAL_CHARTS_DATA.us.labels,
+            values: GLOBAL_CHARTS_DATA.us.values,
+            lastDate: "Nov 27",
+            color: GLOBAL_CHARTS_DATA.us.color,
+          }),
+          nasdaq: toIndexQuote(nasdaq, {
+            symbol: "^IXIC",
+            name: "Nasdaq",
+            price: 24129.5,
+            prevClose: 23585.8,
+            change1D: 543.7,
+            pct1D: 2.31,
+            labels: GLOBAL_CHARTS_DATA.us.labels,
+            values: GLOBAL_CHARTS_DATA.us.values,
+            lastDate: "Nov 27",
+            color: "#10b981",
+          }),
+          dax: toIndexQuote(dax, {
+            symbol: "^GDAXI",
+            name: "Germany DAX",
+            price: 25441.24,
+            prevClose: 25215.52,
+            change1D: 225.72,
+            pct1D: 0.9,
+            labels: GLOBAL_CHARTS_DATA.de.labels,
+            values: GLOBAL_CHARTS_DATA.de.values,
+            lastDate: "Nov 27",
+            color: GLOBAL_CHARTS_DATA.de.color,
+          }),
+          sti: toIndexQuote(sti, {
+            symbol: "^STI",
+            name: "Singapore STI",
+            price: 4995.23,
+            prevClose: 4962.64,
+            change1D: 32.59,
+            pct1D: 0.66,
+            labels: GLOBAL_CHARTS_DATA.sg.labels,
+            values: GLOBAL_CHARTS_DATA.sg.values,
+            lastDate: "Nov 27",
+            color: GLOBAL_CHARTS_DATA.sg.color,
+          }),
+          nifty: toIndexQuote(nifty, {
+            symbol: "^NSEI",
+            name: "Nifty 50",
+            price: 25607.2,
+            prevClose: 25884.2,
+            change1D: -277.0,
+            pct1D: -1.07,
+            labels: ["Latest"],
+            values: [25607.2],
+            lastDate: "Nov 27",
+            color: "#6366f1",
+          }),
+          sensex: toIndexQuote(sensex, {
+            symbol: "^BSESN",
+            name: "BSE Sensex",
+            price: 83339.26,
+            prevClose: 84325.0,
+            change1D: -985.74,
+            pct1D: -1.17,
+            labels: ["Latest"],
+            values: [83339.26],
+            lastDate: "Nov 27",
+            color: "#38bdf8",
+          }),
+          vix: toIndexQuote(vix, {
+            symbol: "^INDIAVIX",
+            name: "India VIX",
+            price: 16.55,
+            prevClose: 16.55,
+            change1D: 0,
+            pct1D: 0,
+            labels: ["Latest"],
+            values: [16.55],
+            lastDate: "Nov 27",
+            color: "#f59e0b",
+          }),
+        },
+      };
     },
-    indices: {
-      sp500: toIndexQuote(sp500, {
-        symbol: "^GSPC",
-        name: "S&P 500",
-        price: 7297.49,
-        prevClose: 7182.78,
-        change1D: 114.71,
-        pct1D: 1.6,
-        labels: GLOBAL_CHARTS_DATA.us.labels,
-        values: GLOBAL_CHARTS_DATA.us.values,
-        lastDate: "Nov 27",
-        color: GLOBAL_CHARTS_DATA.us.color,
-      }),
-      nasdaq: toIndexQuote(nasdaq, {
-        symbol: "^IXIC",
-        name: "Nasdaq",
-        price: 24129.5,
-        prevClose: 23585.8,
-        change1D: 543.7,
-        pct1D: 2.31,
-        labels: GLOBAL_CHARTS_DATA.us.labels,
-        values: GLOBAL_CHARTS_DATA.us.values,
-        lastDate: "Nov 27",
-        color: "#10b981",
-      }),
-      dax: toIndexQuote(dax, {
-        symbol: "^GDAXI",
-        name: "Germany DAX",
-        price: 25441.24,
-        prevClose: 25215.52,
-        change1D: 225.72,
-        pct1D: 0.9,
-        labels: GLOBAL_CHARTS_DATA.de.labels,
-        values: GLOBAL_CHARTS_DATA.de.values,
-        lastDate: "Nov 27",
-        color: GLOBAL_CHARTS_DATA.de.color,
-      }),
-      sti: toIndexQuote(sti, {
-        symbol: "^STI",
-        name: "Singapore STI",
-        price: 4995.23,
-        prevClose: 4962.64,
-        change1D: 32.59,
-        pct1D: 0.66,
-        labels: GLOBAL_CHARTS_DATA.sg.labels,
-        values: GLOBAL_CHARTS_DATA.sg.values,
-        lastDate: "Nov 27",
-        color: GLOBAL_CHARTS_DATA.sg.color,
-      }),
-      nifty: toIndexQuote(nifty, {
-        symbol: "^NSEI",
-        name: "Nifty 50",
-        price: 25607.2,
-        prevClose: 25884.2,
-        change1D: -277.0,
-        pct1D: -1.07,
-        labels: ["Latest"],
-        values: [25607.2],
-        lastDate: "Nov 27",
-        color: "#6366f1",
-      }),
-      sensex: toIndexQuote(sensex, {
-        symbol: "^BSESN",
-        name: "BSE Sensex",
-        price: 83339.26,
-        prevClose: 84325.0,
-        change1D: -985.74,
-        pct1D: -1.17,
-        labels: ["Latest"],
-        values: [83339.26],
-        lastDate: "Nov 27",
-        color: "#38bdf8",
-      }),
-      vix: toIndexQuote(vix, {
-        symbol: "^INDIAVIX",
-        name: "India VIX",
-        price: 16.55,
-        prevClose: 16.55,
-        change1D: 0,
-        pct1D: 0,
-        labels: ["Latest"],
-        values: [16.55],
-        lastDate: "Nov 27",
-        color: "#f59e0b",
-      }),
-    },
-  };
+    { forceRefresh, minRefreshSec: 5 }
+  );
 }
 
 async function enrichPicks(picks: ResearchPick[], forceRefresh: boolean): Promise<ResearchPick[]> {
@@ -461,13 +482,20 @@ async function enrichPicks(picks: ResearchPick[], forceRefresh: boolean): Promis
 }
 
 export async function getLiveResearch(forceRefresh = false) {
-  const [longTermPicks, swingSetups] = await Promise.all([
-    enrichPicks(LONG_TERM_PICKS, forceRefresh),
-    enrichPicks(SWING_SETUPS, forceRefresh),
-  ]);
-  return {
-    longTermPicks,
-    swingSetups,
-    fetchedAt: new Date().toISOString(),
-  };
+  return getCachedValue(
+    "market:research:v1",
+    60,
+    async () => {
+      const [longTermPicks, swingSetups] = await Promise.all([
+        enrichPicks(LONG_TERM_PICKS, forceRefresh),
+        enrichPicks(SWING_SETUPS, forceRefresh),
+      ]);
+      return {
+        longTermPicks,
+        swingSetups,
+        fetchedAt: new Date().toISOString(),
+      };
+    },
+    { forceRefresh, minRefreshSec: 5 }
+  );
 }

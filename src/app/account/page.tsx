@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  cachedJsonFetch,
+  invalidateClientApiCache,
+} from "@/lib/clientApiCache";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { BrokerConnectionStatus, BrokerHolding, BrokerId } from "@/lib/brokerTypes";
 
@@ -54,18 +58,20 @@ export default function AccountPage() {
     [connections]
   );
 
-  const refreshPortfolio = useCallback(async () => {
-    const connectionResponse = await fetch("/api/brokers/connections", { cache: "no-store" });
-    const connectionData = (await connectionResponse.json()) as
-      | { connections: BrokerConnectionStatus[]; demoAccount?: boolean }
-      | { error?: string };
-    if (!connectionResponse.ok || !("connections" in connectionData)) {
+  const refreshPortfolio = useCallback(async (force = false) => {
+    if (force) invalidateClientApiCache("/api/brokers");
+    const connectionData = await cachedJsonFetch<
+      { connections: BrokerConnectionStatus[]; demoAccount?: boolean } | { error?: string }
+    >("/api/brokers/connections", { ttlMs: 20_000, force }).catch(() => null);
+    if (!connectionData || !("connections" in connectionData)) {
       setConnections([]);
       setHoldingsByBroker({});
       setDemoAccount(false);
-      setStatus("error" in connectionData && connectionData.error
-        ? connectionData.error
-        : "Unable to load broker connection status.");
+      setStatus(
+        connectionData && "error" in connectionData && connectionData.error
+          ? connectionData.error
+          : "Unable to load broker connection status."
+      );
       return;
     }
 
@@ -76,16 +82,22 @@ export default function AccountPage() {
     );
     const results = await Promise.all(
       activeConnections.map(async (connection) => {
-        const response = await fetch(`/api/brokers/${connection.broker}/holdings`, {
-          cache: "no-store",
-        });
-        const data = (await response.json()) as HoldingsResponse | { error?: string };
-        if (!response.ok || !("holdings" in data)) {
+        try {
+          const data = await cachedJsonFetch<HoldingsResponse | { error?: string }>(
+            `/api/brokers/${connection.broker}/holdings`,
+            { ttlMs: 20_000, force }
+          );
+          if (!("holdings" in data)) {
+            const label = BROKERS.find((broker) => broker.id === connection.broker)?.label ?? connection.broker;
+            setStatus(`${label}: ${"error" in data && data.error ? data.error : "Unable to load holdings."}`);
+            return [connection.broker, []] as const;
+          }
+          return [connection.broker, data.holdings] as const;
+        } catch (error) {
           const label = BROKERS.find((broker) => broker.id === connection.broker)?.label ?? connection.broker;
-          setStatus(`${label}: ${"error" in data && data.error ? data.error : "Unable to load holdings."}`);
+          setStatus(`${label}: ${error instanceof Error ? error.message : "Unable to load holdings."}`);
           return [connection.broker, []] as const;
         }
-        return [connection.broker, data.holdings] as const;
       })
     );
     setHoldingsByBroker(Object.fromEntries(results) as Partial<Record<BrokerId, BrokerHolding[]>>);
@@ -197,6 +209,7 @@ export default function AccountPage() {
       const response = await fetch(`/api/brokers/${broker}/connection`, { method: "DELETE" });
       const data = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(data.error || "Unable to disconnect broker.");
+      invalidateClientApiCache("/api/brokers");
       setConnections((previous) =>
         previous.map((connection) =>
           connection.broker === broker
@@ -361,7 +374,7 @@ export default function AccountPage() {
                   {!demoAccount && !connection.expired && (
                     <button
                       type="button"
-                      onClick={() => refreshPortfolio().catch(() => setStatus("Unable to refresh holdings."))}
+                      onClick={() => refreshPortfolio(true).catch(() => setStatus("Unable to refresh holdings."))}
                       className="text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline"
                     >
                       Refresh holdings

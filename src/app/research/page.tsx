@@ -11,6 +11,10 @@ import {
   TiltCard3D,
 } from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
+import {
+  cachedJsonFetch,
+  startVisibilityAwareInterval,
+} from "@/lib/clientApiCache";
 import { WhatsAppDigestCard } from "@/components/WhatsAppDigestCard";
 import { LONG_TERM_PICKS, SWING_SETUPS, type ResearchPick } from "@/lib/marketData";
 
@@ -32,12 +36,11 @@ export default function ResearchPage() {
   const loadResearch = useCallback(async (force = false) => {
     setRefreshing(true);
     try {
-      const res = await fetch(
-        `/api/market/live?scope=research${force ? "&refresh=1" : ""}`,
-        { cache: "no-store" }
-      );
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await cachedJsonFetch<{
+        longTermPicks?: ResearchPick[];
+        swingSetups?: ResearchPick[];
+        fetchedAt?: string;
+      }>("/api/market/live?scope=research", { ttlMs: 30_000, force });
       if (Array.isArray(data.longTermPicks)) setLongTermPicks(data.longTermPicks);
       if (Array.isArray(data.swingSetups)) setSwingSetups(data.swingSetups);
       setLastUpdated(
@@ -58,8 +61,7 @@ export default function ResearchPage() {
 
   useEffect(() => {
     loadResearch(false);
-    const id = setInterval(() => loadResearch(false), 60_000);
-    return () => clearInterval(id);
+    return startVisibilityAwareInterval(() => loadResearch(false), 60_000);
   }, [loadResearch]);
 
   const maxRisk = useMemo(() => {

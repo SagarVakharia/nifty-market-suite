@@ -11,6 +11,10 @@ import {
   TiltCard3D,
 } from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
+import {
+  cachedJsonFetch,
+  startVisibilityAwareInterval,
+} from "@/lib/clientApiCache";
 import { GLOBAL_CHARTS_DATA } from "@/lib/marketData";
 
 ensureChartsRegistered();
@@ -126,11 +130,10 @@ export default function GlobalPage() {
     async (force = false) => {
       setRefreshing(true);
       try {
-        const res = await fetch(`/api/market/live${force ? "?refresh=1" : ""}`, {
-          cache: "no-store",
+        const data = await cachedJsonFetch<MarketOverviewResponse>("/api/market/live", {
+          ttlMs: 25_000,
+          force,
         });
-        if (!res.ok) return;
-        const data: MarketOverviewResponse = await res.json();
         setMarket(data.indices);
         setLiveFx({
           rate: data.fx.rate,
@@ -170,8 +173,7 @@ export default function GlobalPage() {
 
   useEffect(() => {
     loadMarket(false);
-    const id = setInterval(() => loadMarket(false), 60_000);
-    return () => clearInterval(id);
+    return startVisibilityAwareInterval(() => loadMarket(false), 60_000);
   }, [loadMarket]);
 
   const prediction = useMemo(() => {

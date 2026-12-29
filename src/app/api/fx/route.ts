@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/brokerServer";
+import { fetchLiveUsdInr } from "@/lib/liveMarket";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { getClientIp, getSafeHttpsUrl, isSupabaseAuthEnabled } from "@/lib/security";
+import { getClientIp, isSupabaseAuthEnabled } from "@/lib/security";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -22,22 +23,10 @@ export async function GET(req: NextRequest) {
       { status: 429, headers: { ...NO_STORE, "Retry-After": String(limit.retryAfterSec) } }
     );
   }
-  try {
-    const url = getSafeHttpsUrl(process.env.FX_API_URL, "https://open.er-api.com/v6/latest/USD");
-    const res = await fetch(url, { next: { revalidate: 30 }, signal: AbortSignal.timeout(6000) });
-    if (!res.ok) throw new Error("Upstream FX error");
-    const data = await res.json();
-    const inr = Number(data?.rates?.INR);
-    if (!Number.isFinite(inr) || inr < 50 || inr > 150) throw new Error("Invalid FX rate");
-    return NextResponse.json(
-      { usdInr: inr, source: "live", updatedAt: new Date().toISOString() },
-      { headers: NO_STORE }
-    );
-  } catch (err) {
-    console.error("[FX API Error]", err);
-    return NextResponse.json(
-      { usdInr: 92.9955, source: "snapshot", updatedAt: "2026-11-29T00:30:00Z" },
-      { headers: NO_STORE }
-    );
-  }
+  const forceRefresh = req.nextUrl.searchParams.get("refresh") === "1";
+  const fx = await fetchLiveUsdInr(forceRefresh);
+  return NextResponse.json(
+    { usdInr: fx.rate, source: fx.source, updatedAt: fx.updatedAt },
+    { headers: NO_STORE }
+  );
 }

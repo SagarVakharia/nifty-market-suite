@@ -16,6 +16,7 @@ import { decryptAccessToken, encryptAccessToken } from "../src/lib/upstox";
 import { validateBtstInput } from "../src/lib/validation";
 import { buildSwingCsv } from "../src/lib/whatsappDigest";
 import { readAuthCredentials, readAuthEmailOnly } from "../src/lib/authProxy";
+import { getCachedValue } from "../src/lib/cache";
 
 function makeMockNextRequest(
   url: string,
@@ -248,4 +249,29 @@ test("readAuthCredentials and readAuthEmailOnly block mass-assignment and protot
     bodyText: '{"email":"  Test@Example.COM "}',
   });
   assert.equal(await readAuthEmailOnly(validForgotReq), "test@example.com");
+});
+
+test("getCachedValue deduplicates concurrent in-flight calls and caches warm hits", async () => {
+  const key = `test:cache:${Date.now()}`;
+  let executions = 0;
+  const loader = async () => {
+    executions += 1;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    return { value: "fresh", runs: executions };
+  };
+
+  const [a, b, c] = await Promise.all([
+    getCachedValue(key, 30, loader),
+    getCachedValue(key, 30, loader),
+    getCachedValue(key, 30, loader),
+  ]);
+
+  assert.equal(executions, 1);
+  assert.deepEqual(a, { value: "fresh", runs: 1 });
+  assert.deepEqual(b, a);
+  assert.deepEqual(c, a);
+
+  const warm = await getCachedValue(key, 30, loader);
+  assert.equal(executions, 1);
+  assert.deepEqual(warm, a);
 });

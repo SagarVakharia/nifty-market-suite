@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Line } from "react-chartjs-2";
 import { ensureChartsRegistered } from "@/components/ChartRegistry";
 import {
@@ -11,6 +11,7 @@ import {
   TiltCard3D,
 } from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
+import { cachedJsonFetch } from "@/lib/clientApiCache";
 import { WhatsAppDigestCard } from "@/components/WhatsAppDigestCard";
 import { GIFT_NIFTY_SERIES } from "@/lib/marketData";
 
@@ -62,77 +63,90 @@ export default function BtstPage() {
   const [sendingAlert, setSendingAlert] = useState(false);
   const [alertSecret, setAlertSecret] = useState("");
   const [needsAlertSecret, setNeedsAlertSecret] = useState(false);
+  const [liveReady, setLiveReady] = useState(false);
+  const lastPredictedBodyRef = useRef<string | null>(null);
 
   const fetchPrediction = useCallback(async (inputs: LiveCues) => {
+    const body = JSON.stringify(inputs);
+    if (lastPredictedBodyRef.current === body) return;
+    lastPredictedBodyRef.current = body;
     try {
       const res = await fetch("/api/predict/btst", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(inputs),
+        body,
       });
       if (res.ok) {
         const data = await res.json();
         if (typeof data.score === "number") {
           setPrediction(data);
+          return;
         }
       }
+      if (lastPredictedBodyRef.current === body) {
+        lastPredictedBodyRef.current = null;
+      }
     } catch {
-      // keep existing state
+      if (lastPredictedBodyRef.current === body) {
+        lastPredictedBodyRef.current = null;
+      }
     }
   }, []);
 
   const refreshLive = useCallback(
     async (force = false) => {
       try {
-        const res = await fetch(`/api/market/live${force ? "?refresh=1" : ""}`, {
-          cache: "no-store",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const niftyPrice = data?.indices?.nifty?.price ?? 25660.25;
-          const niftyPct = data?.indices?.nifty?.pct1D ?? 0;
-          const vixPrice = data?.indices?.vix?.price ?? 14.16;
-          const spPct = data?.indices?.sp500?.pct1D ?? 0;
-          const fxRate = data?.fx?.rate ?? 92.99;
-
-          const synced: LiveCues = {
-            giftNifty: Math.round(niftyPrice),
-            spPct: +spPct.toFixed(2),
-            indiaVix: +vixPrice.toFixed(2),
-            usdInr: +fxRate.toFixed(2),
-            baseNifty: +niftyPrice.toFixed(2),
+        const data = await cachedJsonFetch<{
+          source?: "live" | "snapshot";
+          fx?: { rate?: number };
+          indices?: {
+            nifty?: { price?: number; pct1D?: number };
+            vix?: { price?: number };
+            sp500?: { pct1D?: number };
           };
+        }>("/api/market/live", { ttlMs: 25_000, force });
+        const niftyPrice = data?.indices?.nifty?.price ?? 25660.25;
+        const niftyPct = data?.indices?.nifty?.pct1D ?? 0;
+        const vixPrice = data?.indices?.vix?.price ?? 14.16;
+        const spPct = data?.indices?.sp500?.pct1D ?? 0;
+        const fxRate = data?.fx?.rate ?? 92.99;
 
-          setLiveDefaults(synced);
-          setLiveMeta({
-            niftyPrice,
-            niftyPct,
-            vixPrice,
-            fxRate,
-            fxTime:
-              new Intl.DateTimeFormat("en-IN", {
-                timeZone: "Asia/Kolkata",
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-                hour12: true,
-              }).format(new Date()) + " IST",
-            source: data.source ?? "live",
-          });
+        const synced: LiveCues = {
+          giftNifty: Math.round(niftyPrice),
+          spPct: +spPct.toFixed(2),
+          indiaVix: +vixPrice.toFixed(2),
+          usdInr: +fxRate.toFixed(2),
+          baseNifty: +niftyPrice.toFixed(2),
+        };
 
-          if (!userEdited) {
-            setCues(synced);
-            await fetchPrediction(synced);
-          } else {
-            await fetchPrediction(cues);
-          }
+        setLiveDefaults(synced);
+        setLiveMeta({
+          niftyPrice,
+          niftyPct,
+          vixPrice,
+          fxRate,
+          fxTime:
+            new Intl.DateTimeFormat("en-IN", {
+              timeZone: "Asia/Kolkata",
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+              hour12: true,
+            }).format(new Date()) + " IST",
+          source: data.source ?? "live",
+        });
+
+        if (!userEdited) {
+          setCues(synced);
         }
       } catch {
-        await fetchPrediction(cues);
+        // keep existing state; liveReady still allows initial prediction
+      } finally {
+        setLiveReady(true);
       }
       setCountdown(pollIntervalSec);
     },
-    [cues, fetchPrediction, pollIntervalSec, userEdited]
+    [pollIntervalSec, userEdited]
   );
 
   useEffect(() => {
@@ -141,18 +155,20 @@ export default function BtstPage() {
   }, []);
 
   useEffect(() => {
+    if (!liveReady) return;
     const timer = setTimeout(() => {
       fetchPrediction(cues);
     }, 150);
     return () => clearTimeout(timer);
-  }, [cues, fetchPrediction]);
+  }, [cues, fetchPrediction, liveReady]);
 
   useEffect(() => {
     if (paused) return;
     const id = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       setCountdown((prev) => {
         if (prev <= 1) {
-          refreshLive(true);
+          refreshLive(false);
           return pollIntervalSec;
         }
         return prev - 1;

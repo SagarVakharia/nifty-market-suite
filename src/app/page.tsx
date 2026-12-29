@@ -13,6 +13,10 @@ import {
   TiltCard3D,
 } from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
+import {
+  cachedJsonFetch,
+  startVisibilityAwareInterval,
+} from "@/lib/clientApiCache";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import type { BrokerConnectionStatus, BrokerHolding, BrokerId } from "@/lib/brokerTypes";
 import { DATES, STOCKS, type StockItem } from "@/lib/marketData";
@@ -120,11 +124,12 @@ export default function PortfolioPage() {
           return;
         }
 
-        const connectionResponse = await fetch("/api/brokers/connections", { cache: "no-store" });
-        const connectionData = (await connectionResponse.json()) as
-          | { connections: BrokerConnectionStatus[]; demoAccount?: boolean }
-          | { error?: string };
-        if (!connectionResponse.ok || !("connections" in connectionData)) {
+        const connectionData = await cachedJsonFetch<
+          { connections: BrokerConnectionStatus[]; demoAccount?: boolean } | { error?: string }
+        >("/api/brokers/connections", { ttlMs: 20_000 }).catch((err) => {
+          throw err;
+        });
+        if (!("connections" in connectionData)) {
           throw new Error(
             "error" in connectionData && connectionData.error
               ? connectionData.error
@@ -140,28 +145,38 @@ export default function PortfolioPage() {
 
         const portfolios = await Promise.all(
           activeConnections.map(async (connection): Promise<CustomerPortfolio> => {
-            const response = await fetch(`/api/brokers/${connection.broker}/holdings`, {
-              cache: "no-store",
-            });
-            const data = (await response.json()) as
-              | { holdings: BrokerHolding[] }
-              | { error?: string };
-            if (!response.ok || !("holdings" in data)) {
+            try {
+              const data = await cachedJsonFetch<{ holdings: BrokerHolding[] } | { error?: string }>(
+                `/api/brokers/${connection.broker}/holdings`,
+                { ttlMs: 20_000 }
+              );
+              if (!("holdings" in data)) {
+                return {
+                  broker: connection.broker,
+                  label: BROKER_LABELS[connection.broker],
+                  holdings: [],
+                  error:
+                    "error" in data && data.error
+                      ? data.error
+                      : "Unable to load this broker's holdings.",
+                };
+              }
+              return {
+                broker: connection.broker,
+                label: BROKER_LABELS[connection.broker],
+                holdings: data.holdings,
+              };
+            } catch (error) {
               return {
                 broker: connection.broker,
                 label: BROKER_LABELS[connection.broker],
                 holdings: [],
                 error:
-                  "error" in data && data.error
-                    ? data.error
+                  error instanceof Error
+                    ? error.message
                     : "Unable to load this broker's holdings.",
               };
             }
-            return {
-              broker: connection.broker,
-              label: BROKER_LABELS[connection.broker],
-              holdings: data.holdings,
-            };
           })
         );
         if (!active) return;
@@ -232,11 +247,10 @@ export default function PortfolioPage() {
   const loadPortfolio = useCallback(async (force = false) => {
     setRefreshing(true);
     try {
-      const res = await fetch(`/api/portfolio${force ? "?refresh=1" : ""}`, {
-        cache: "no-store",
+      const data = await cachedJsonFetch<PortfolioPayload>("/api/portfolio", {
+        ttlMs: 25_000,
+        force,
       });
-      if (!res.ok) return;
-      const data: PortfolioPayload = await res.json();
       if (Array.isArray(data.stocks) && data.stocks.length > 0) {
         setStocks(data.stocks);
       }
@@ -299,8 +313,7 @@ export default function PortfolioPage() {
 
   useEffect(() => {
     loadPortfolio(false);
-    const id = setInterval(() => loadPortfolio(false), 60_000);
-    return () => clearInterval(id);
+    return startVisibilityAwareInterval(() => loadPortfolio(false), 60_000);
   }, [loadPortfolio]);
 
   const sectors = useMemo(

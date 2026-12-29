@@ -116,40 +116,47 @@ export async function middleware(req: NextRequest) {
   }
 
   if (!isStaticAsset && supabaseUrl && supabaseAnonKey && hasSupabaseAuthCookie) {
-    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-      cookies: {
-        getAll() {
-          return req.cookies.getAll();
+    try {
+      const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+        cookies: {
+          getAll() {
+            return req.cookies.getAll();
+          },
+          setAll(cookiesToSet) {
+            cookiesToSet.forEach(({ name, value }) => req.cookies.set(name, value));
+            res = NextResponse.next({ request: req });
+            cookiesToSet.forEach(({ name, value, options }) => {
+              res.cookies.set(name, value, options);
+            });
+          },
         },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => req.cookies.set(name, value));
-          res = NextResponse.next({ request: req });
-          cookiesToSet.forEach(({ name, value, options }) => {
-            res.cookies.set(name, value, options);
-          });
-        },
-      },
-    });
-    const { data } = await supabase.auth.getUser();
-    if (isSignInRoute && data.user) {
-      const requestedPath = req.nextUrl.searchParams.get("next");
-      const requestedUrl =
-        requestedPath &&
-        requestedPath.startsWith("/") &&
-        !requestedPath.startsWith("//") &&
-        !requestedPath.includes("\\")
-          ? new URL(requestedPath, req.url)
-          : null;
-      const safeNextPath =
-        requestedUrl &&
-        requestedUrl.origin === req.nextUrl.origin &&
-        requestedUrl.pathname !== "/login" &&
-        requestedUrl.pathname !== "/signup"
-          ? `${requestedUrl.pathname}${requestedUrl.search}${requestedUrl.hash}`
-          : "/";
-      redirectWithCookies(new URL(safeNextPath, req.url));
-    } else if (!isBypassRoute && !isAuthRoute && !data.user) {
-      redirectWithCookies(loginUrl);
+      });
+      const { data } = await supabase.auth.getUser();
+      if (isSignInRoute && data.user) {
+        const requestedPath = req.nextUrl.searchParams.get("next");
+        const requestedUrl =
+          requestedPath &&
+          requestedPath.startsWith("/") &&
+          !requestedPath.startsWith("//") &&
+          !requestedPath.includes("\\")
+            ? new URL(requestedPath, req.url)
+            : null;
+        const safeNextPath =
+          requestedUrl &&
+          getExpectedRequestOrigins(req).has(requestedUrl.origin) &&
+          requestedUrl.pathname !== "/login" &&
+          requestedUrl.pathname !== "/signup"
+            ? `${requestedUrl.pathname}${requestedUrl.search}${requestedUrl.hash}`
+            : "/";
+        redirectWithCookies(new URL(safeNextPath, req.url));
+      } else if (!isBypassRoute && !isAuthRoute && !data.user) {
+        redirectWithCookies(loginUrl);
+      }
+    } catch {
+      // Fail closed if session verification errors on a protected route.
+      if (!isBypassRoute && !isAuthRoute) {
+        redirectWithCookies(loginUrl);
+      }
     }
   } else if (!isBypassRoute && !isAuthRoute) {
     redirectWithCookies(loginUrl);

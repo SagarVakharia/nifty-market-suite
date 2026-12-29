@@ -10,6 +10,10 @@ import {
   TiltCard3D,
 } from "@/components/MotionPrimitives";
 import { useTheme } from "@/components/ThemeProvider";
+import {
+  cachedJsonFetch,
+  startVisibilityAwareInterval,
+} from "@/lib/clientApiCache";
 import { STOCKS, type StockItem } from "@/lib/marketData";
 
 ensureChartsRegistered();
@@ -26,11 +30,10 @@ export default function SectorsPage() {
   const loadSectors = useCallback(async (force = false) => {
     setRefreshing(true);
     try {
-      const res = await fetch(`/api/portfolio${force ? "?refresh=1" : ""}`, {
-        cache: "no-store",
-      });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await cachedJsonFetch<{ stocks?: StockItem[]; fetchedAt?: string }>(
+        "/api/portfolio",
+        { ttlMs: 25_000, force }
+      );
       if (Array.isArray(data.stocks) && data.stocks.length > 0) {
         setStocks(data.stocks);
       }
@@ -52,8 +55,7 @@ export default function SectorsPage() {
 
   useEffect(() => {
     loadSectors(false);
-    const id = setInterval(() => loadSectors(false), 60_000);
-    return () => clearInterval(id);
+    return startVisibilityAwareInterval(() => loadSectors(false), 60_000);
   }, [loadSectors]);
 
   const entries = useMemo(() => {
