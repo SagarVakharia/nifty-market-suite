@@ -34,17 +34,24 @@ export function ForgotPasswordForm() {
     setBusy(true);
     setStatus(null);
     try {
-      const redirectTo = new URL("/reset-password", window.location.origin).toString();
-      const { error } = await createSupabaseBrowserClient().auth.resetPasswordForEmail(
-        normalizedEmail,
-        { redirectTo }
-      );
-      if (error) {
-        setStatus("Unable to send a reset email right now. Check your email settings or try again later.");
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      const result = (await response.json()) as { error?: unknown; message?: unknown };
+      if (!response.ok) {
+        setStatus(
+          typeof result.error === "string"
+            ? result.error
+            : "Unable to send a reset email right now. Check your email settings or try again later."
+        );
         return;
       }
       setStatus(
-        "If an account exists for that email, a password-reset link will be sent. Check your inbox and spam folder."
+        typeof result.message === "string"
+          ? result.message
+          : "If an account exists for that email, a password-reset link will be sent. Check your inbox and spam folder."
       );
     } catch {
       setStatus("Unable to reach the password recovery service. Please try again later.");

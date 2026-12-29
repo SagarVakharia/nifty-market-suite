@@ -43,6 +43,13 @@ export async function GET() {
     .eq("user_id", user.id)
     .maybeSingle();
   if (error) {
+    if (error.code === "PGRST205") {
+      console.warn("[Watchlist Fallback] user_market_watchlists table not migrated yet.");
+      return NextResponse.json(
+        { tickers: STOCKS.map((stock) => stock.ticker), persisted: false },
+        { headers: NO_STORE }
+      );
+    }
     console.error("[Watchlist Load Failed]", error.code ?? "unknown");
     return NextResponse.json({ error: "Unable to load your saved watchlist." }, { status: 500, headers: NO_STORE });
   }

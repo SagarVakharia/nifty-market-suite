@@ -36,7 +36,12 @@ export async function middleware(req: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const pathname = req.nextUrl.pathname;
   const isApiRoute = pathname === "/api" || pathname.startsWith("/api/");
-  const isStaticAsset = pathname.startsWith("/_next/") || /\.[^/]+$/.test(pathname);
+  const isStaticAsset =
+    pathname.startsWith("/_next/static/") ||
+    pathname.startsWith("/_next/image") ||
+    pathname === "/favicon.ico" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml";
   const isBypassRoute = isApiRoute || isStaticAsset;
 
   const setSecurityHeaders = (target: NextResponse) => {

@@ -15,17 +15,29 @@ import { checkRateLimit } from "../src/lib/rateLimit";
 import { decryptAccessToken, encryptAccessToken } from "../src/lib/upstox";
 import { validateBtstInput } from "../src/lib/validation";
 import { buildSwingCsv } from "../src/lib/whatsappDigest";
+import { readAuthCredentials, readAuthEmailOnly } from "../src/lib/authProxy";
 
 function makeMockNextRequest(
   url: string,
-  options?: { method?: string; headers?: Record<string, string> }
+  options?: { method?: string; headers?: Record<string, string>; bodyText?: string }
 ): NextRequest {
   const parsed = new URL(url);
   const headers = new Headers(options?.headers);
+  const body =
+    options?.bodyText !== undefined
+      ? new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(options.bodyText));
+            controller.close();
+          },
+        })
+      : null;
   return {
     method: options?.method ?? "POST",
+    url,
     headers,
     nextUrl: parsed,
+    body,
   } as unknown as NextRequest;
 }
 
@@ -199,4 +211,41 @@ test("checkRateLimit enforces request caps in local fallback mode", async () => 
     if (origUrl !== undefined) env.NEXT_PUBLIC_SUPABASE_URL = origUrl;
     if (origRole !== undefined) env.SUPABASE_SERVICE_ROLE_KEY = origRole;
   }
+});
+
+test("readAuthCredentials and readAuthEmailOnly block mass-assignment and prototype keys", async () => {
+  const adminSignupReq = makeMockNextRequest("https://app.example.com/api/auth/signup", {
+    headers: {
+      origin: "https://app.example.com",
+      "content-type": "application/json",
+    },
+    bodyText: JSON.stringify({
+      email: "User@Example.com",
+      password: "strongpassword123",
+      role: "admin",
+    }),
+  });
+  await assert.rejects(() => readAuthCredentials(adminSignupReq), {
+    message: "Unexpected field in authentication request.",
+  });
+
+  const protoReq = makeMockNextRequest("https://app.example.com/api/auth/forgot-password", {
+    headers: {
+      origin: "https://app.example.com",
+      "content-type": "application/json",
+    },
+    bodyText: '{"email":"user@example.com","__proto__":{"admin":true}}',
+  });
+  await assert.rejects(() => readAuthEmailOnly(protoReq), {
+    message: "Unexpected field in authentication request.",
+  });
+
+  const validForgotReq = makeMockNextRequest("https://app.example.com/api/auth/forgot-password", {
+    headers: {
+      origin: "https://app.example.com",
+      "content-type": "application/json",
+    },
+    bodyText: '{"email":"  Test@Example.COM "}',
+  });
+  assert.equal(await readAuthEmailOnly(validForgotReq), "test@example.com");
 });

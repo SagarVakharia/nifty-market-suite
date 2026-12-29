@@ -179,7 +179,10 @@ export default function ResearchPage() {
               min={1000}
               step={5000}
               value={capital}
-              onChange={(e) => setCapital(Math.max(0, Number(e.target.value)))}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                setCapital(Number.isFinite(n) ? Math.min(1_000_000_000, Math.max(0, n)) : 0);
+              }}
               className="w-32 px-3.5 py-2 rounded-full glass-pill-track text-slate-900 dark:text-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </label>
@@ -192,7 +195,10 @@ export default function ResearchPage() {
               max={10}
               step={0.25}
               value={riskPct}
-              onChange={(e) => setRiskPct(Math.max(0, Number(e.target.value)))}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                setRiskPct(Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0);
+              }}
               className="w-24 px-3.5 py-2 rounded-full glass-pill-track text-slate-900 dark:text-white font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </label>
