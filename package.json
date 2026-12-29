@@ -10,7 +10,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "node --import ./tests/alias-loader.mjs --test tests/security.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

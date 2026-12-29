@@ -1,7 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/brokerServer";
 import { getLiveResearch } from "@/lib/liveMarket";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { authorizeAlertDispatch, getClientIp } from "@/lib/security";
+import { readJsonBody, RequestBodyError } from "@/lib/requestBody";
+import {
+  authorizeAlertDispatch,
+  getClientIp,
+  hasValidCronSecret,
+  isSupabaseAuthEnabled,
+  requireJsonContentType,
+  verifySameOrigin,
+} from "@/lib/security";
 import {
   buildDailyDigest,
   buildSwingCsv,
@@ -9,9 +18,13 @@ import {
   getConfiguredProvider,
   getConfiguredProviders,
 } from "@/lib/whatsappDigest";
-import { readJsonBody, RequestBodyError } from "@/lib/requestBody";
 
-const NO_STORE = { "Cache-Control": "no-store" };
+const NO_STORE = { "Cache-Control": "private, no-store" };
+
+async function getSessionUser() {
+  if (!isSupabaseAuthEnabled()) return null;
+  return getAuthenticatedUser().catch(() => null);
+}
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req);
@@ -24,9 +37,22 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const user = await getSessionUser();
+  const hasCron = hasValidCronSecret(req);
   const format = req.nextUrl.searchParams.get("format");
+  const isPreview = req.nextUrl.searchParams.get("preview") === "1";
+
+  if (format === "csv" || isPreview) {
+    if (!hasCron && isSupabaseAuthEnabled() && !user) {
+      return NextResponse.json(
+        { error: "Sign in or provide CRON_SECRET to access digest exports." },
+        { status: 401, headers: NO_STORE }
+      );
+    }
+  }
+
   if (format === "csv") {
-    const research = await getLiveResearch(true);
+    const research = await getLiveResearch(false);
     const csv = buildSwingCsv(research.swingSetups);
     const isoDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
     return new NextResponse(csv, {
@@ -39,7 +65,6 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const isPreview = req.nextUrl.searchParams.get("preview") === "1";
   const provider = getConfiguredProvider();
 
   if (isPreview) {
@@ -57,7 +82,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const auth = authorizeAlertDispatch(req);
+  const auth = authorizeAlertDispatch(req, Boolean(user));
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE });
   }
@@ -90,6 +115,14 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const hasCron = hasValidCronSecret(req);
+  if (!hasCron && !verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: NO_STORE });
+  }
+  if (!requireJsonContentType(req)) {
+    return NextResponse.json({ error: "Request must use application/json." }, { status: 400, headers: NO_STORE });
+  }
+
   const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_ALERT_RPM ?? 5);
   const limit = await checkRateLimit(`daily-post:${ip}`, Number.isFinite(rpm) ? rpm : 5);
@@ -135,12 +168,18 @@ export async function POST(req: NextRequest) {
     }
     const giftNifty = obj.giftNifty as number | undefined;
     const dryRun = obj.dryRun === true;
-
-    const digest = await buildDailyDigest(giftNifty);
-    const provider = getConfiguredProvider();
-    const providers = getConfiguredProviders();
+    const user = await getSessionUser();
 
     if (dryRun) {
+      if (!hasCron && isSupabaseAuthEnabled() && !user) {
+        return NextResponse.json(
+          { error: "Sign in or provide CRON_SECRET to preview digest." },
+          { status: 401, headers: NO_STORE }
+        );
+      }
+      const digest = await buildDailyDigest(giftNifty);
+      const provider = getConfiguredProvider();
+      const providers = getConfiguredProviders();
       return NextResponse.json(
         {
           dryRun: true,
@@ -153,11 +192,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const auth = authorizeAlertDispatch(req);
+    const auth = authorizeAlertDispatch(req, Boolean(user));
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE });
     }
 
+    const digest = await buildDailyDigest(giftNifty);
+    const provider = getConfiguredProvider();
     if (!provider) {
       return NextResponse.json(
         {

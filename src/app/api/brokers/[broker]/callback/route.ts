@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { exchangeBrokerAuthorization, getBrokerId } from "@/lib/brokers";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { getClientIp } from "@/lib/security";
+import { getClientIp, verifySignedPayload } from "@/lib/security";
 import {
   getAuthenticatedUser,
   isDemoAccountEmail,
@@ -23,10 +23,11 @@ interface OAuthState {
 }
 
 function redirectToAccount(req: NextRequest, broker: string, result: string) {
+  const origin = req.nextUrl.origin;
   const destination =
     result === "connected"
-      ? new URL("/", req.url)
-      : new URL(`/account?broker=${encodeURIComponent(broker)}&connection=${result}`, req.url);
+      ? new URL("/", origin)
+      : new URL(`/account?broker=${encodeURIComponent(broker)}&connection=${result}`, origin);
   const response = NextResponse.redirect(
     destination
   );
@@ -42,9 +43,10 @@ function redirectToAccount(req: NextRequest, broker: string, result: string) {
 }
 
 function readOAuthState(value: string | undefined): OAuthState | null {
-  if (!value || value.length > 2048) return null;
+  const decoded = verifySignedPayload(value);
+  if (!decoded) return null;
   try {
-    const parsed: unknown = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+    const parsed: unknown = JSON.parse(decoded);
     if (!parsed || typeof parsed !== "object") return null;
     const state = parsed as Record<string, unknown>;
     if (

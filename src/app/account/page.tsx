@@ -176,7 +176,13 @@ export default function AccountPage() {
         setStatus(data.error || "Unable to start broker connection.");
         return;
       }
-      window.location.assign(data.authorizationUrl);
+      const authUrl = new URL(data.authorizationUrl);
+      const allowedHosts = new Set(["api.upstox.com", "kite.zerodha.com", "auth.dhan.co"]);
+      if (authUrl.protocol !== "https:" || !allowedHosts.has(authUrl.hostname.toLowerCase())) {
+        setStatus("Blocked unexpected broker authorization URL.");
+        return;
+      }
+      window.location.assign(authUrl.toString());
     } catch {
       setStatus("Unable to start broker connection. Check your network and site configuration.");
     } finally {

@@ -1,12 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/brokerServer";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { authorizeAlertDispatch, getClientIp } from "@/lib/security";
-import { dispatchWhatsAppMessage, getConfiguredProvider } from "@/lib/whatsappDigest";
 import { readJsonBody, RequestBodyError } from "@/lib/requestBody";
+import {
+  authorizeAlertDispatch,
+  getClientIp,
+  hasValidCronSecret,
+  isSupabaseAuthEnabled,
+  requireJsonContentType,
+  verifySameOrigin,
+} from "@/lib/security";
+import { dispatchWhatsAppMessage, getConfiguredProvider } from "@/lib/whatsappDigest";
 
-const NO_STORE = { "Cache-Control": "no-store" };
+const NO_STORE = { "Cache-Control": "private, no-store" };
 
 export async function POST(req: NextRequest) {
+  const hasCron = hasValidCronSecret(req);
+  if (!hasCron && !verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: NO_STORE });
+  }
+  if (!requireJsonContentType(req)) {
+    return NextResponse.json({ error: "Request must use application/json." }, { status: 400, headers: NO_STORE });
+  }
+
   const ip = getClientIp(req);
   const rpm = Number(process.env.RATE_LIMIT_ALERT_RPM ?? 5);
   const limit = await checkRateLimit(`alert:${ip}`, Number.isFinite(rpm) ? rpm : 5);
@@ -17,7 +33,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const auth = authorizeAlertDispatch(req);
+  const user = isSupabaseAuthEnabled()
+    ? await getAuthenticatedUser().catch(() => null)
+    : null;
+  const auth = authorizeAlertDispatch(req, Boolean(user));
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status, headers: NO_STORE });
   }

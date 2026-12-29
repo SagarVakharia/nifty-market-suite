@@ -3,6 +3,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getAuthenticatedUser } from "@/lib/brokerServer";
 import { checkRateLimit } from "@/lib/rateLimit";
 import { readJsonBody, RequestBodyError } from "@/lib/requestBody";
+import { requireJsonContentType, verifySameOrigin } from "@/lib/security";
 import { STOCKS } from "@/lib/marketData";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
@@ -55,6 +56,13 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: NO_STORE });
+  }
+  if (!requireJsonContentType(req)) {
+    return NextResponse.json({ error: "Request must use application/json." }, { status: 400, headers: NO_STORE });
+  }
+
   const user = await getAuthenticatedUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in to update your watchlist." }, { status: 401, headers: NO_STORE });

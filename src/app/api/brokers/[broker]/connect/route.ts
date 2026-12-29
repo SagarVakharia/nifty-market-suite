@@ -6,7 +6,12 @@ import {
   getBrokerLoginUrl,
 } from "@/lib/brokers";
 import { checkRateLimit } from "@/lib/rateLimit";
-import { getClientIp } from "@/lib/security";
+import {
+  getClientIp,
+  requireJsonContentType,
+  signPayload,
+  verifySameOrigin,
+} from "@/lib/security";
 import { readJsonBody, RequestBodyError } from "@/lib/requestBody";
 import { getAuthenticatedUser, isDemoAccountEmail } from "@/lib/brokerServer";
 
@@ -18,6 +23,13 @@ interface RouteContext {
 }
 
 export async function POST(req: NextRequest, context: RouteContext) {
+  if (!verifySameOrigin(req)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403, headers: NO_STORE });
+  }
+  if (!requireJsonContentType(req)) {
+    return NextResponse.json({ error: "Request must use application/json." }, { status: 400, headers: NO_STORE });
+  }
+
   const ipLimit = await checkRateLimit(`broker-connect-ip:${getClientIp(req)}`, 30);
   if (!ipLimit.allowed) {
     return NextResponse.json(
@@ -78,9 +90,9 @@ export async function POST(req: NextRequest, context: RouteContext) {
       broker === "dhan"
         ? await beginDhanConsent(dhanClientId!)
         : getBrokerLoginUrl(broker, state);
-    const cookiePayload = Buffer.from(
+    const cookiePayload = signPayload(
       JSON.stringify({ broker, state, userId, dhanClientId })
-    ).toString("base64url");
+    );
     const response = NextResponse.json({ authorizationUrl }, { headers: NO_STORE });
     response.cookies.set(STATE_COOKIE, cookiePayload, {
       httpOnly: true,

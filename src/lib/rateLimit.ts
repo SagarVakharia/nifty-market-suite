@@ -36,14 +36,30 @@ function warnAboutLocalFallback() {
 
 function hashKey(key: string) {
   const secret =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    process.env.RATE_LIMIT_SECRET?.trim() ??
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ??
+    process.env.TOKEN_ENCRYPTION_KEY?.trim() ??
+    process.env.CRON_SECRET?.trim() ??
     "local-development-rate-limit";
   return createHmac("sha256", secret).update(key).digest("hex");
 }
 
+function pruneExpiredLocalEntries(now: number) {
+  if (localBuckets.size > 500) {
+    for (const [k, v] of localBuckets.entries()) {
+      if (now - v.startedAt >= 86_400_000) localBuckets.delete(k);
+    }
+  }
+  if (localAuthFailures.size > 500) {
+    for (const [k, v] of localAuthFailures.entries()) {
+      if (v.blockedUntil <= now) localAuthFailures.delete(k);
+    }
+  }
+}
+
 function checkLocalRateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
   const now = Date.now();
+  pruneExpiredLocalEntries(now);
   const bucket = localBuckets.get(key);
   if (!bucket || now - bucket.startedAt >= windowMs) {
     localBuckets.set(key, { startedAt: now, count: 1 });

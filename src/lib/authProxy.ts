@@ -27,10 +27,14 @@ export function createSupabaseAuthClient() {
   });
 }
 
+import { requireJsonContentType, verifySameOrigin } from "@/lib/security";
+
 export async function readAuthCredentials(req: NextRequest): Promise<AuthCredentials> {
-  const origin = req.headers.get("origin");
-  if (!origin || origin !== req.nextUrl.origin) {
+  if (!verifySameOrigin(req)) {
     throw new AuthRequestError("Cross-origin authentication request rejected.", 403);
+  }
+  if (!requireJsonContentType(req)) {
+    throw new AuthRequestError("Authentication request must use application/json.", 400);
   }
 
   let body: unknown;

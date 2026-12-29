@@ -63,12 +63,15 @@ const SYMBOL_MAP: Record<string, string> = {
 };
 
 interface CacheEntry<T> {
+  fetchedAt: number;
   expiresAt: number;
   value: T;
 }
 
 const CACHE_TTL_MS = 30_000;
+const MIN_FORCE_REFRESH_MS = 5_000;
 const quoteCache = new Map<string, CacheEntry<YahooQuoteResult>>();
+const inFlightQuotes = new Map<string, Promise<YahooQuoteResult | null>>();
 
 function formatShortDate(unixSec: number): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -83,107 +86,122 @@ export async function fetchYahooChart(
   forceRefresh = false
 ): Promise<YahooQuoteResult | null> {
   const now = Date.now();
-  if (!forceRefresh) {
-    const cached = quoteCache.get(symbol);
-    if (cached && cached.expiresAt > now) {
+  const cached = quoteCache.get(symbol);
+  if (cached) {
+    if (!forceRefresh && cached.expiresAt > now) {
+      return cached.value;
+    }
+    if (forceRefresh && now - cached.fetchedAt < MIN_FORCE_REFRESH_MS) {
       return cached.value;
     }
   }
 
-  try {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-      symbol
-    )}?range=1mo&interval=1d`;
-    const res = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return null;
+  const existing = inFlightQuotes.get(symbol);
+  if (existing) return existing;
 
-    const json = await res.json();
-    const result = json?.chart?.result?.[0];
-    const meta = result?.meta;
-    const timestamps: number[] = Array.isArray(result?.timestamp) ? result.timestamp : [];
-    const rawCloses: Array<number | null> = result?.indicators?.quote?.[0]?.close ?? [];
+  const promise = (async (): Promise<YahooQuoteResult | null> => {
+    try {
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+        symbol
+      )}?range=1mo&interval=1d`;
+      const res = await fetch(url, {
+        headers: { "User-Agent": "Mozilla/5.0" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return null;
 
-    const points: Array<{ label: string; close: number }> = [];
-    for (let i = 0; i < timestamps.length; i++) {
-      const c = rawCloses[i];
-      if (typeof c === "number" && Number.isFinite(c)) {
-        points.push({ label: formatShortDate(timestamps[i]), close: +c.toFixed(2) });
+      const json = await res.json();
+      const result = json?.chart?.result?.[0];
+      const meta = result?.meta;
+      const timestamps: number[] = Array.isArray(result?.timestamp) ? result.timestamp : [];
+      const rawCloses: Array<number | null> = result?.indicators?.quote?.[0]?.close ?? [];
+
+      const points: Array<{ label: string; close: number }> = [];
+      for (let i = 0; i < timestamps.length; i++) {
+        const c = rawCloses[i];
+        if (typeof c === "number" && Number.isFinite(c)) {
+          points.push({ label: formatShortDate(timestamps[i]), close: +c.toFixed(2) });
+        }
       }
-    }
 
-    const price =
-      typeof meta?.regularMarketPrice === "number" && Number.isFinite(meta.regularMarketPrice)
-        ? +meta.regularMarketPrice.toFixed(2)
-        : points.length > 0
-        ? points[points.length - 1].close
-        : null;
+      const price =
+        typeof meta?.regularMarketPrice === "number" && Number.isFinite(meta.regularMarketPrice)
+          ? +meta.regularMarketPrice.toFixed(2)
+          : points.length > 0
+          ? points[points.length - 1].close
+          : null;
 
-    if (price === null) return null;
+      if (price === null) return null;
 
-    if (points.length > 0) {
-      points[points.length - 1] = {
-        ...points[points.length - 1],
-        close: price,
+      if (points.length > 0) {
+        points[points.length - 1] = {
+          ...points[points.length - 1],
+          close: price,
+        };
+      }
+
+      const prevClose =
+        points.length >= 2
+          ? points[points.length - 2].close
+          : typeof meta?.chartPreviousClose === "number"
+          ? +meta.chartPreviousClose.toFixed(2)
+          : price;
+
+      const start1M =
+        points.length >= 1
+          ? points[0].close
+          : typeof meta?.chartPreviousClose === "number"
+          ? +meta.chartPreviousClose.toFixed(2)
+          : price;
+
+      const change1D = +(price - prevClose).toFixed(2);
+      const pct1D = prevClose > 0 ? +((change1D / prevClose) * 100).toFixed(2) : 0;
+      const change1M = +(price - start1M).toFixed(2);
+      const pct1M = start1M > 0 ? +((change1M / start1M) * 100).toFixed(2) : 0;
+
+      const low52 =
+        typeof meta?.fiftyTwoWeekLow === "number" && Number.isFinite(meta.fiftyTwoWeekLow)
+          ? +meta.fiftyTwoWeekLow.toFixed(2)
+          : price;
+      const high52 =
+        typeof meta?.fiftyTwoWeekHigh === "number" && Number.isFinite(meta.fiftyTwoWeekHigh)
+          ? +meta.fiftyTwoWeekHigh.toFixed(2)
+          : price;
+
+      const marketTime =
+        typeof meta?.regularMarketTime === "number"
+          ? new Date(meta.regularMarketTime * 1000).toISOString()
+          : null;
+
+      const parsed: YahooQuoteResult = {
+        symbol,
+        price,
+        prevClose,
+        change1D,
+        pct1D,
+        change1M,
+        pct1M,
+        low52,
+        high52,
+        labels: points.map((p) => p.label),
+        series: points.map((p) => p.close),
+        marketTime,
       };
+
+      const doneAt = Date.now();
+      if (quoteCache.size > 200) quoteCache.clear();
+      quoteCache.set(symbol, { fetchedAt: doneAt, expiresAt: doneAt + CACHE_TTL_MS, value: parsed });
+      return parsed;
+    } catch {
+      return null;
+    } finally {
+      inFlightQuotes.delete(symbol);
     }
+  })();
 
-    const prevClose =
-      points.length >= 2
-        ? points[points.length - 2].close
-        : typeof meta?.chartPreviousClose === "number"
-        ? +meta.chartPreviousClose.toFixed(2)
-        : price;
-
-    const start1M =
-      points.length >= 1
-        ? points[0].close
-        : typeof meta?.chartPreviousClose === "number"
-        ? +meta.chartPreviousClose.toFixed(2)
-        : price;
-
-    const change1D = +(price - prevClose).toFixed(2);
-    const pct1D = prevClose > 0 ? +((change1D / prevClose) * 100).toFixed(2) : 0;
-    const change1M = +(price - start1M).toFixed(2);
-    const pct1M = start1M > 0 ? +((change1M / start1M) * 100).toFixed(2) : 0;
-
-    const low52 =
-      typeof meta?.fiftyTwoWeekLow === "number" && Number.isFinite(meta.fiftyTwoWeekLow)
-        ? +meta.fiftyTwoWeekLow.toFixed(2)
-        : price;
-    const high52 =
-      typeof meta?.fiftyTwoWeekHigh === "number" && Number.isFinite(meta.fiftyTwoWeekHigh)
-        ? +meta.fiftyTwoWeekHigh.toFixed(2)
-        : price;
-
-    const marketTime =
-      typeof meta?.regularMarketTime === "number"
-        ? new Date(meta.regularMarketTime * 1000).toISOString()
-        : null;
-
-    const parsed: YahooQuoteResult = {
-      symbol,
-      price,
-      prevClose,
-      change1D,
-      pct1D,
-      change1M,
-      pct1M,
-      low52,
-      high52,
-      labels: points.map((p) => p.label),
-      series: points.map((p) => p.close),
-      marketTime,
-    };
-
-    quoteCache.set(symbol, { expiresAt: now + CACHE_TTL_MS, value: parsed });
-    return parsed;
-  } catch {
-    return null;
-  }
+  inFlightQuotes.set(symbol, promise);
+  return promise;
 }
 
 export async function fetchLiveUsdInr(forceRefresh = false): Promise<{
